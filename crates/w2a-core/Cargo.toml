@@ -1,0 +1,17 @@
+[package]
+name = "w2a-core"
+description = "Moteur d'analyse et de conversion de Windows-to-android-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

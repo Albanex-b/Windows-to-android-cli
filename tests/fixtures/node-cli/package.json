@@ -1,0 +1,11 @@
+{
+  "name": "node-cli",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "node-cli": "index.js"
+  },
+  "dependencies": {
+    "chalk": "^5.3.0"
+  }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "w2a-cli"
+description = "CLI w2a : convertit un programme Windows en ligne de commande en APK Android autonome"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "w2a"
+path = "src/main.rs"
+
+[dependencies]
+w2a-core.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

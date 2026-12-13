@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+.w2a/
+*.apk
+*.jks
+*.keystore
+!crates/w2a-android/**/debug.keystore
+.idea/
+.vscode/
+.DS_Store
+
+.w2a-setup/
+

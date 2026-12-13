@@ -114,7 +114,7 @@ pub fn locate() -> Result<AndroidToolchain> {
 
     let ndk_root_env = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"]
         .iter()
-        .filter_map(|v| std::env::var_os(v))
+        .filter_map(std::env::var_os)
         .map(PathBuf::from)
         .find(|p| p.is_dir());
     let (ndk_version, ndk) = match ndk_root_env {

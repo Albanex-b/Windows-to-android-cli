@@ -1,0 +1,18 @@
+[package]
+name = "w2a-mcp"
+description = "Serveur MCP (stdio) de w2a : inspection, plan et build d'APK pilotables par un agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "w2a-mcp"
+path = "src/main.rs"
+
+[dependencies]
+w2a-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -8,9 +8,10 @@
 
 use crate::model::{Dependency, Evidence, Portability, ProjectKind, Target};
 use crate::scan::snippet;
-use crate::walk::FileEntry;
+use crate::source::SourceFile as FileEntry;
 
-const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+/// Taille maximale d'un manifeste lu (au-delà : ignoré et signalé).
+pub const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Default)]
 pub struct ManifestInfo {
@@ -20,7 +21,28 @@ pub struct ManifestInfo {
     pub errors: Vec<String>,
 }
 
-pub fn parse_manifests(files: &[FileEntry]) -> ManifestInfo {
+/// Vrai si le fichier est un manifeste lu par [`parse_manifests`].
+pub fn is_manifest(f: &FileEntry) -> bool {
+    f.is_top_level()
+        && matches!(
+     f.file_name_lower().as_str(),
+     "cargo.toml"
+  | "package.json"
+  | "go.mod"
+         | "requirements.txt"
+  | "pyproject.toml"
+         | "cmakelists.txt"
+  | "makefile"
+         | "gnumakefile"
+        )
+}
+
+/// Analyse les manifestes du projet. La lecture est **injectée** (`read`) : le domaine
+/// ne fait aucune entrée/sortie, l'infrastructure fournit le contenu.
+pub fn parse_manifests(
+    files: &[FileEntry],
+    read: &mut dyn FnMut(&FileEntry) -> Result<String, String>,
+) -> ManifestInfo {
     let mut info = ManifestInfo::default();
     for f in files.iter().filter(|f| f.is_top_level()) {
         let name = f.file_name_lower();
@@ -39,8 +61,8 @@ pub fn parse_manifests(files: &[FileEntry]) -> ManifestInfo {
                 .push(format!("{}: manifeste trop volumineux, ignoré", f.rel));
             continue;
         }
-        match std::fs::read_to_string(&f.abs) {
-            Ok(text) => parser(&text, &f.rel, files, &mut info),
+        match read(f) {
+     Ok(text) => parser(&text, &f.rel, files, &mut info),
             Err(e) => info.errors.push(format!("{}: {e}", f.rel)),
         }
     }

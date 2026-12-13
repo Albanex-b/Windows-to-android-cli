@@ -1,0 +1,16 @@
+[package]
+name = "w2a-app"
+description = "Couche application de Windows-to-android-cli : cas d'usage et ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# Règle d'architecture : dépend du domaine uniquement. Les adaptateurs (disque,
+# outils Android) arrivent par les ports (traits) de `ports.rs`.
+[dependencies]
+w2a-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true

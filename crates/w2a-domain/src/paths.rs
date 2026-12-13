@@ -7,17 +7,8 @@
 use crate::error::{Result, W2aError};
 use std::path::{Component, Path, PathBuf};
 
-/// Canonicalise un chemin existant et retire le préfixe verbatim Windows (`\\?\`)
-/// pour obtenir des chemins comparables et lisibles.
-pub fn canonicalize_existing(path: &Path) -> Result<PathBuf> {
-    match std::fs::canonicalize(path) {
-        Ok(p) => Ok(simplify_verbatim(&p)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Err(W2aError::PathNotFound(path.to_path_buf()))
-        }
-        Err(e) => Err(W2aError::io(path, e)),
-    }
-}
+// Tout est lexical ici (aucun accès disque) : la canonicalisation des chemins
+// existants est faite par l'infrastructure (w2a-infra::fs_tree).
 
 /// `\\?\C:\x` → `C:\x`, `\\?\UNC\srv\share` → `\\srv\share`. Sans effet ailleurs.
 pub fn simplify_verbatim(path: &Path) -> PathBuf {

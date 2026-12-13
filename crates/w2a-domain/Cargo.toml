@@ -1,0 +1,17 @@
+[package]
+name = "w2a-domain"
+description = "Couche domaine de Windows-to-android-cli : règles métier pures, sans E/S"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# Règle d'architecture : aucune dépendance vers un autre crate w2a-*, aucune
+# bibliothèque d'E/S. Seulement de la sérialisation, des erreurs et du hachage.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true

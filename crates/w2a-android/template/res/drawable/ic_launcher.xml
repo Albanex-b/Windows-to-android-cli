@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône w2a : une fenêtre de terminal sur fond charbon, invite ambre « >_ ». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#0E1110" android:pathData="M8,4h32a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#151A18" android:pathData="M8,4h32a4,4 0,0 1,4 4v5h-40v-5a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#3DDC84" android:pathData="M10,8.5m-1.5,0a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0" />
+    <path android:fillColor="#F0A83A" android:pathData="M12,21l9,6l-9,6v-3.6l5,-2.4l-5,-2.4z" />
+    <path android:fillColor="#F0A83A" android:pathData="M23,31h13v3h-13z" />
+    <path android:fillColor="#26302B" android:pathData="M12,38h24v1.2h-24z" />
+</vector>

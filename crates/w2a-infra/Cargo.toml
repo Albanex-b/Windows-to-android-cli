@@ -1,0 +1,16 @@
+[package]
+name = "w2a-infra"
+description = "Couche infrastructure de Windows-to-android-cli : disque, SDK/NDK Android, adb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+w2a-domain.workspace = true
+w2a-app.workspace = true
+w2a-android.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -10,5 +10,7 @@ pub mod inspect;
 pub mod layout;
 pub mod ports;
 
-pub use engine::{BuildOutcome, BuildRequest, BuildSummary, Engine, EngineOptions, OutputPolicy};
+pub use engine::{
+    BuildOutcome, BuildRequest, BuildSummary, Engine, EngineOptions, OutputPolicy, VerifyOutcome,
+};
 pub use inspect::{InspectOptions, Inspection};

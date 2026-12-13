@@ -25,15 +25,15 @@ pub struct ManifestInfo {
 pub fn is_manifest(f: &FileEntry) -> bool {
     f.is_top_level()
         && matches!(
-     f.file_name_lower().as_str(),
-     "cargo.toml"
-  | "package.json"
-  | "go.mod"
-         | "requirements.txt"
-  | "pyproject.toml"
-         | "cmakelists.txt"
-  | "makefile"
-         | "gnumakefile"
+            f.file_name_lower().as_str(),
+            "cargo.toml"
+                | "package.json"
+                | "go.mod"
+                | "requirements.txt"
+                | "pyproject.toml"
+                | "cmakelists.txt"
+                | "makefile"
+                | "gnumakefile"
         )
 }
 
@@ -62,7 +62,7 @@ pub fn parse_manifests(
             continue;
         }
         match read(f) {
-     Ok(text) => parser(&text, &f.rel, files, &mut info),
+            Ok(text) => parser(&text, &f.rel, files, &mut info),
             Err(e) => info.errors.push(format!("{}: {e}", f.rel)),
         }
     }

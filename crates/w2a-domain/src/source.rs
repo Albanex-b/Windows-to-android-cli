@@ -12,20 +12,27 @@ pub struct SourceFile {
 
 impl SourceFile {
     pub fn new(rel: impl Into<String>, size: u64) -> Self {
-        SourceFile { rel: rel.into(), size }
+        SourceFile {
+            rel: rel.into(),
+            size,
+        }
     }
 
     pub fn file_name_lower(&self) -> String {
- self.rel.rsplit('/').next().unwrap_or("").to_ascii_lowercase()
+        self.rel
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
     }
 
     pub fn is_top_level(&self) -> bool {
- !self.rel.contains('/')
+        !self.rel.contains('/')
     }
 
     pub fn extension_lower(&self) -> Option<String> {
         let name = self.rel.rsplit('/').next()?;
- let (_, ext) = name.rsplit_once('.')?;
+        let (_, ext) = name.rsplit_once('.')?;
         Some(ext.to_ascii_lowercase())
     }
 }

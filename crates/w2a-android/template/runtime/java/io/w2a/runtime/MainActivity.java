@@ -6,6 +6,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -130,7 +131,7 @@ public final class MainActivity extends Activity {
    }
       });
             setStatus("● en cours", Theme.ACCENT, false);
-     terminal.showKeyboard();
+     terminal.requestFocus(); // clavier au premier toucher : pas d'ouverture forcée
         } catch (IOException | RuntimeException e) {
      emulator.feed("\033[31mw2a : impossible de lancer le programme : " + e.getMessage() + "\033[0m\r\n");
      terminal.onScreenUpdated();
@@ -139,10 +140,26 @@ public final class MainActivity extends Activity {
     }
 
     private void onProcessExit(int code) {
-        String how = code >= 0 ? "code " + code : "signal " + (-code);
+        if (W2aConfig.TRANSCRIPT_LOG) logTranscript(code);
+ String how = code >= 0 ? "code " + code : "signal " + (-code);
         emulator.feed("\r\n\033[2m── processus terminé · " + how + " ──\033[0m\r\n");
         terminal.onScreenUpdated();
         setStatus("■ terminé · " + how, code == 0 ? Theme.OK : Theme.ERROR, true);
+    }
+
+    /**
+     * Builds debug uniquement : recopie l'écran final et le code de sortie dans logcat
+     * (tag « w2a »). C'est la preuve d'exécution lue par `w2a verify` sur émulateur.
+     * Désactivé en release : la sortie d'un programme peut contenir des données privées.
+     */
+    private void logTranscript(int code) {
+        synchronized (emulator) {
+     int first = -emulator.getScrollbackSize();
+     int last = emulator.getRows() - 1;
+     while (last >= 0 && emulator.getLineText(last).isEmpty()) last--;
+     for (int i = first; i <= last; i++) Log.i("w2a", "W2A_LINE " + emulator.getLineText(i));
+        }
+ Log.i("w2a", "W2A_EXIT " + code);
     }
 
     private void setStatus(String text, int color, boolean canRestart) {

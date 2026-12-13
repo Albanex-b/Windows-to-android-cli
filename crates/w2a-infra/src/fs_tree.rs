@@ -1,20 +1,25 @@
-//! Parcours du projet.
+//! Adaptateur disque du port `SourceTree` : parcours sécurisé d'un projet.
 //!
 //! Choix de sécurité et de performance :
 //! - les liens symboliques / jonctions ne sont **jamais** suivis (évite de sortir
 //!   de la racine et les boucles infinies) ;
-//! - les dossiers de build, de dépendances et de VCS sont ignorés ;
+//! - les dossiers de build, de dépendances, de VCS et `.w2a` sont ignorés ;
 //! - le nombre de fichiers est plafonné : au-delà, le rapport passe en `partial`.
 
-use crate::paths::rel_display;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use w2a_app::ports::{SourceTree, SourceTreeFactory};
+use w2a_domain::paths::{rel_display, simplify_verbatim};
+use w2a_domain::source::{SourceFile, SourceListing};
+use w2a_domain::{Result, W2aError};
 
 pub const SKIP_DIRS: &[&str] = &[
     ".git",
     ".hg",
     ".svn",
     ".w2a",
+    ".100x",
     "target",
     "node_modules",
     ".venv",
@@ -30,42 +35,74 @@ pub const SKIP_DIRS: &[&str] = &[
     "obj",
 ];
 
-#[derive(Debug, Clone)]
-pub struct FileEntry {
-    pub abs: PathBuf,
-    /// Chemin relatif à la racine, séparateurs `/`.
-    pub rel: String,
-    pub size: u64,
-}
-
-impl FileEntry {
-    pub fn file_name_lower(&self) -> String {
-        self.rel
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase()
-    }
-    pub fn is_top_level(&self) -> bool {
-        !self.rel.contains('/')
-    }
-    pub fn extension_lower(&self) -> Option<String> {
-        let name = self.rel.rsplit('/').next()?;
-        let (_, ext) = name.rsplit_once('.')?;
-        Some(ext.to_ascii_lowercase())
+/// Canonicalise un chemin existant (sans préfixe verbatim Windows).
+pub fn canonicalize_existing(path: &Path) -> Result<PathBuf> {
+    match fs::canonicalize(path) {
+        Ok(p) => Ok(simplify_verbatim(&p)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(W2aError::PathNotFound(path.to_path_buf()))
+        }
+        Err(e) => Err(W2aError::io(path, e)),
     }
 }
 
-#[derive(Debug, Default)]
-pub struct WalkResult {
-    pub files: Vec<FileEntry>,
-    pub truncated: bool,
-    pub skipped_dirs: Vec<String>,
-    pub errors: Vec<String>,
+pub struct FsSourceTrees;
+
+impl SourceTreeFactory for FsSourceTrees {
+    fn open(&self, path: &Path, max_files: usize) -> Result<Box<dyn SourceTree>> {
+        let input = canonicalize_existing(path)?;
+        let (root, listing) = if input.is_file() {
+            let root = input
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| input.clone());
+            (root, single_file(&input))
+        } else {
+            (input.clone(), walk(&input, max_files))
+        };
+        Ok(Box::new(FsSourceTree { root, listing }))
+    }
 }
 
-pub fn walk(root: &Path, max_files: usize) -> WalkResult {
-    let mut res = WalkResult::default();
+pub struct FsSourceTree {
+    root: PathBuf,
+    listing: SourceListing,
+}
+
+impl FsSourceTree {
+    fn abs(&self, rel: &str) -> PathBuf {
+        // `rel` vient du parcours (jamais d'une entrée externe) ; on revalide tout de même.
+        self.root.join(rel)
+    }
+}
+
+impl SourceTree for FsSourceTree {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn listing(&self) -> &SourceListing {
+        &self.listing
+    }
+
+    fn read(&self, rel: &str, max_bytes: u64) -> Result<Option<Vec<u8>>> {
+        let path = w2a_domain::paths::ensure_within(&self.root, Path::new(rel))?;
+        let meta = fs::metadata(&path).map_err(|e| W2aError::io(&path, e))?;
+        if meta.len() > max_bytes {
+            return Ok(None);
+        }
+        fs::read(&path)
+            .map(Some)
+            .map_err(|e| W2aError::io(&path, e))
+    }
+
+    fn is_pe(&self, rel: &str) -> bool {
+        is_pe_file(&self.abs(rel))
+    }
+}
+
+pub fn walk(root: &Path, max_files: usize) -> SourceListing {
+    let mut res = SourceListing::default();
     let mut stack = vec![root.to_path_buf()];
 
     'outer: while let Some(dir) = stack.pop() {
@@ -78,7 +115,6 @@ pub fn walk(root: &Path, max_files: usize) -> WalkResult {
         };
         let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
         entries.sort_by_key(|e| e.file_name());
-
         for entry in entries {
             let Ok(ft) = entry.file_type() else { continue };
             if ft.is_symlink() {
@@ -98,11 +134,8 @@ pub fn walk(root: &Path, max_files: usize) -> WalkResult {
                     break 'outer;
                 }
                 let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                res.files.push(FileEntry {
-                    rel: rel_display(root, &path),
-                    abs: path,
-                    size,
-                });
+                res.files
+                    .push(SourceFile::new(rel_display(root, &path), size));
             }
         }
     }
@@ -111,19 +144,35 @@ pub fn walk(root: &Path, max_files: usize) -> WalkResult {
     res
 }
 
-/// Variante pour une entrée qui est un fichier unique (`w2a inspect main.py`).
-pub fn single_file(file: &Path) -> WalkResult {
+fn single_file(file: &Path) -> SourceListing {
     let size = fs::metadata(file).map(|m| m.len()).unwrap_or(0);
     let rel = file
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    WalkResult {
-        files: vec![FileEntry {
-            abs: file.to_path_buf(),
-            rel,
-            size,
-        }],
+    SourceListing {
+        files: vec![SourceFile::new(rel, size)],
         ..Default::default()
     }
+}
+
+/// Signature PE : « MZ » puis « PE\0\0 » à l'offset e_lfanew.
+pub fn is_pe_file(path: &Path) -> bool {
+    fn check(path: &Path) -> std::io::Result<bool> {
+        let mut file = fs::File::open(path)?;
+        let mut dos = [0u8; 64];
+        file.read_exact(&mut dos)?;
+        if &dos[0..2] != b"MZ" {
+            return Ok(false);
+        }
+        let e_lfanew = u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]) as u64;
+        if !(64..=16 * 1024 * 1024).contains(&e_lfanew) {
+            return Ok(false);
+        }
+        file.seek(SeekFrom::Start(e_lfanew))?;
+        let mut sig = [0u8; 4];
+        file.read_exact(&mut sig)?;
+        Ok(&sig == b"PE\0\0")
+    }
+    check(path).unwrap_or(false)
 }

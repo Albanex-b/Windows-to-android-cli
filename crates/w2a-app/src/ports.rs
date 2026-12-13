@@ -64,6 +64,25 @@ pub struct BuiltApk {
     pub info: ApkInfo,
 }
 
+/// Résultat brut d'une exécution sur appareil.
+pub struct DeviceRun {
+    pub device: w2a_domain::build::DeviceInfo,
+    pub exit_code: Option<i32>,
+    pub transcript: Vec<String>,
+    pub screenshot: Option<PathBuf>,
+}
+
+/// Installe et lance une APK sur un appareil/émulateur, et en rapporte la sortie.
+pub trait DeviceRunner: Send + Sync {
+    fn run_apk(
+        &self,
+        apk: &Path,
+        app_id: &str,
+        timeout_s: u64,
+        screenshot: Option<&Path>,
+    ) -> Result<DeviceRun>;
+}
+
 pub trait ApkBuilder: Send + Sync {
     /// Vérifie la présence de la chaîne d'outils sans rien construire.
     fn check_toolchain(&self, plan: &ConversionPlan) -> Result<Vec<String>>;

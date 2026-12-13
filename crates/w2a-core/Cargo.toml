@@ -1,6 +1,6 @@
 [package]
 name = "w2a-core"
-description = "Moteur d'analyse et de conversion de Windows-to-android-cli"
+description = "Façade de Windows-to-android-cli : assemble domaine, cas d'usage et adaptateurs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,9 +9,9 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-serde.workspace = true
-serde_json.workspace = true
-thiserror.workspace = true
+w2a-domain.workspace = true
+w2a-app.workspace = true
+w2a-infra.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

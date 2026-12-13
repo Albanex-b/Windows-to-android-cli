@@ -44,11 +44,11 @@ pub fn build_id(unix_secs: u64, nanos: u32) -> String {
     let (y, m, d) = civil_from_days((unix_secs / 86_400) as i64);
     let s = unix_secs % 86_400;
     format!(
- "{y:04}{m:02}{d:02}-{:02}{:02}{:02}-{:04x}",
- s / 3600,
- (s / 60) % 60,
- s % 60,
- (nanos >> 16) & 0xffff
+        "{y:04}{m:02}{d:02}-{:02}{:02}{:02}-{:04x}",
+        s / 3600,
+        (s / 60) % 60,
+        s % 60,
+        (nanos >> 16) & 0xffff
     )
 }
 
@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn build_ids_are_dated() {
         // 2026-12-13 15:30:12 UTC
- assert_eq!(build_id(1_797_175_812, 0), "20261213-153012-0000");
- assert_eq!(build_id(0, 0), "19700101-000000-0000");
+        assert_eq!(build_id(1_797_175_812, 0), "20261213-153012-0000");
+        assert_eq!(build_id(0, 0), "19700101-000000-0000");
     }
 }

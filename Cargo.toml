@@ -4,7 +4,7 @@ resolver = "2"
 #   w2a-domain  ← w2a-app  ← w2a-infra / w2a-android  ← w2a-core (assemblage)
 #   ← interfaces : w2a-cli, w2a-mcp, w2a-web
 # Le sens des flèches est imposé par les dépendances Cargo.
-members = ["crates/w2a-domain", "crates/w2a-app", "crates/w2a-android"]
+members = ["crates/w2a-domain", "crates/w2a-app", "crates/w2a-android", "crates/w2a-infra", "crates/w2a-core", "crates/w2a-cli"]
 # Les fixtures contiennent de faux projets (dont un Cargo.toml) : ils ne doivent
 # jamais être considérés comme membres du workspace.
 exclude = ["tests/fixtures"]
@@ -13,7 +13,7 @@ exclude = ["tests/fixtures"]
 version = "0.2.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-rust-version = "1.75"
+rust-version = "1.82"
 repository = "https://github.com/windows-to-android-cli/windows-to-android-cli"
 authors = ["Windows-to-android-cli contributors"]
 

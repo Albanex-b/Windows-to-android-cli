@@ -1,32 +1,33 @@
-//! # w2a-core
+//! # w2a-core — façade et point d'assemblage
 //!
-//! Moteur partagé par le CLI `w2a` et le serveur MCP `w2a-mcp`.
+//! Seul endroit où les adaptateurs réels (`w2a-infra`) sont branchés sur les cas
+//! d'usage (`w2a-app`) : le « composition root » de la Clean Architecture. Les
+//! interfaces (CLI, MCP, web) ne dépendent que de ce crate.
 //!
-//! Principe directeur : **aucune conversion silencieuse**. Chaque étape produit un
-//! rapport structuré, chaque constat cite ses preuves (fichier, ligne, extrait) et
-//! chaque rapport déclare explicitement ses limites.
-//!
-//! Phases : inspection → plan → build → vérification. Ce crate expose pour l'instant
-//! la phase d'inspection ([`inspect`]).
+//! Il réexporte aussi le domaine pour que les interfaces n'aient qu'un import.
 
-pub mod analysis;
-pub mod deps;
-pub mod detect;
-pub mod error;
-pub mod inspect;
-pub mod io;
-pub mod model;
-pub mod paths;
-pub mod report;
-pub mod rules;
-pub mod scan;
-pub mod walk;
+use std::path::Path;
+use std::sync::Arc;
 
-pub use error::{ErrorPayload, Result, W2aError};
-pub use inspect::{inspect, InspectOptions};
-pub use model::*;
+pub use w2a_app::{
+    inspect::fingerprint, layout, BuildOutcome, BuildRequest, BuildSummary, Engine, EngineOptions,
+    InspectOptions, Inspection, OutputPolicy, VerifyOutcome,
+};
+pub use w2a_domain::*;
+pub use w2a_infra::sdk;
+pub use w2a_infra::store::write_atomic;
 
-/// Nom de l'outil tel qu'il apparaît dans les rapports.
-pub const TOOL_NAME: &str = "w2a";
-/// Version de l'outil (celle du crate).
-pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Moteur branché sur le disque, les outils Android et adb.
+pub fn engine() -> Engine {
+    Engine::new(
+        Arc::new(w2a_infra::FsSourceTrees),
+        Arc::new(w2a_infra::FsStore),
+        Arc::new(w2a_infra::AndroidApkBuilder::default()),
+    )
+    .with_device(Arc::new(w2a_infra::device::AdbDevice))
+}
+
+/// Inspection en lecture seule (aucune écriture), raccourci pour les tests et scripts.
+pub fn inspect(path: &Path, opts: &InspectOptions) -> Result<InspectionReport> {
+    Ok(engine().inspect(path, opts)?.report)
+}

@@ -40,6 +40,13 @@ enum Command {
     Builds(PathArg),
     /// Vérifie la chaîne d'outils Android (SDK, NDK, JDK, adb).
     Doctor,
+    /// Ouvre la console web locale (http://127.0.0.1:<port>).
+    #[cfg(feature = "web")]
+    Ui {
+        /// Port d'écoute (boucle locale uniquement).
+        #[arg(long, default_value_t = 7878)]
+        port: u16,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -183,6 +190,8 @@ fn main() -> ExitCode {
         Command::Verify(a) => a.format == Format::Json,
         Command::Builds(a) => a.format == Format::Json,
         Command::Doctor => false,
+        #[cfg(feature = "web")]
+        Command::Ui { .. } => false,
     };
     let result = match cli.command {
         Command::Inspect(a) => run_inspect(a),
@@ -191,6 +200,8 @@ fn main() -> ExitCode {
         Command::Verify(a) => run_verify(a),
         Command::Builds(a) => run_builds(a),
         Command::Doctor => run_doctor(),
+        #[cfg(feature = "web")]
+        Command::Ui { port } => run_ui(port),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -440,6 +451,15 @@ fn run_verify(a: VerifyArgs) -> Result<()> {
         Some(e) => Err(e),
         None => Ok(()),
     }
+}
+
+#[cfg(feature = "web")]
+fn run_ui(port: u16) -> Result<()> {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let io_err = |e| W2aError::io(Path::new("127.0.0.1"), e);
+    let listener = w2a_web::bind(addr).map_err(io_err)?;
+    eprintln!("Console w2a : http://{addr}/  (Ctrl+C pour arrêter)");
+    w2a_web::serve(listener).map_err(io_err)
 }
 
 fn run_builds(a: PathArg) -> Result<()> {

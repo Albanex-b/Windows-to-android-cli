@@ -1,0 +1,14 @@
+[package]
+name = "w2a-web"
+description = "Console web locale de w2a (w2a ui) : inspection, plan, build et preuves dans le navigateur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+w2a-core.workspace = true
+w2a-mcp.workspace = true
+serde_json.workspace = true

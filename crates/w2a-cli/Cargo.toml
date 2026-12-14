@@ -17,6 +17,12 @@ w2a-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true
+w2a-web = { workspace = true, optional = true }
+
+[features]
+default = ["web"]
+# Console web locale (`w2a ui`). `--no-default-features` donne une CLI sans serveur HTTP.
+web = ["dep:w2a-web"]
 
 [dev-dependencies]
 serde_json.workspace = true

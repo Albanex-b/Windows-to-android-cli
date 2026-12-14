@@ -4,7 +4,7 @@ resolver = "2"
 #   w2a-domain  ← w2a-app  ← w2a-infra / w2a-android  ← w2a-core (assemblage)
 #   ← interfaces : w2a-cli, w2a-mcp, w2a-web
 # Le sens des flèches est imposé par les dépendances Cargo.
-members = ["crates/w2a-domain", "crates/w2a-app", "crates/w2a-android", "crates/w2a-infra", "crates/w2a-core", "crates/w2a-cli", "crates/w2a-mcp"]
+members = ["crates/w2a-domain", "crates/w2a-app", "crates/w2a-android", "crates/w2a-infra", "crates/w2a-core", "crates/w2a-cli", "crates/w2a-mcp", "crates/w2a-web"]
 # Les fixtures contiennent de faux projets (dont un Cargo.toml) : ils ne doivent
 # jamais être considérés comme membres du workspace.
 exclude = ["tests/fixtures"]
@@ -24,6 +24,7 @@ w2a-infra = { path = "crates/w2a-infra" }
 w2a-android = { path = "crates/w2a-android" }
 w2a-core = { path = "crates/w2a-core" }
 w2a-web = { path = "crates/w2a-web" }
+w2a-mcp = { path = "crates/w2a-mcp" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

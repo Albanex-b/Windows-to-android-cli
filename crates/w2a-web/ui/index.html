@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>w2a · établi</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo">w2a</span><span class="sub">Windows → Android · établi</span></div>
+  <form id="project" class="project" autocomplete="off">
+    <label for="path">Projet</label>
+    <input id="path" name="path" spellcheck="false" placeholder="C:\chemin\vers\mon-projet" required>
+    <button type="submit" class="primary">Inspecter</button>
+  </form>
+  <span id="health" class="pill muted">…</span>
+</header>
+
+<nav class="steps" aria-label="Phases">
+  <span data-phase="inspect" class="step">1 · Inspecter</span>
+  <span data-phase="plan" class="step">2 · Planifier</span>
+  <span data-phase="build" class="step">3 · Construire</span>
+  <span data-phase="proof" class="step">4 · Preuves</span>
+</nav>
+
+<div id="error" class="error" hidden role="alert"></div>
+<div id="busy" class="busy" hidden><span class="spinner"></span><span id="busy-text">Travail en cours…</span></div>
+
+<main class="grid">
+  <section class="panel" id="report-panel">
+    <h2>Rapport d'inspection</h2>
+    <p class="empty">Choisissez un dossier de projet puis « Inspecter ». L'analyse est en lecture seule.</p>
+    <div id="report" hidden>
+      <div class="score-row">
+        <div class="score"><span id="score">0</span><small>/100</small></div>
+        <div class="meta">
+   <div id="proj-name" class="title"></div>
+   <div id="proj-kind" class="muted"></div>
+   <div class="gauge"><div id="gauge-fill"></div></div>
+          <div id="counts" class="counts"></div>
+ </div>
+      </div>
+      <dl id="reco" class="kv"></dl>
+      <h3>Constats <small class="muted">(cliquer pour voir les preuves)</small></h3>
+      <div id="findings" class="findings"></div>
+      <h3>Dépendances</h3>
+      <div id="deps" class="deps"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="plan-panel">
+    <h2>Plan de conversion</h2>
+    <form id="plan-form" class="plan-form" autocomplete="off">
+      <label>Méthode
+        <select name="method"><option value="">recommandée</option><option>ndk</option><option>runtime</option><option>hybrid</option></select>
+      </label>
+      <label>Rendu
+        <select name="rendering"><option value="">recommandé</option><option>raw</option><option>ansi</option><option>tui</option><option>gui</option></select>
+      </label>
+      <fieldset><legend>ABI</legend>
+        <label class="check"><input type="checkbox" name="abi" value="arm64-v8a" checked> arm64-v8a</label>
+        <label class="check"><input type="checkbox" name="abi" value="x86_64" checked> x86_64</label>
+ <label class="check"><input type="checkbox" name="abi" value="armeabi-v7a"> armeabi-v7a</label>
+      </fieldset>
+      <label>Arguments <input name="args" placeholder="séparés par des espaces"></label>
+      <label>Nom affiché <input name="label" placeholder="par défaut : nom du projet"></label>
+      <button type="submit">Enregistrer le plan</button>
+    </form>
+    <dl id="plan" class="kv" hidden></dl>
+    <ul id="plan-warnings" class="warnings"></ul>
+    <div class="confirm-row">
+      <label class="check"><input type="checkbox" id="confirm"> J'ai relu ce plan et j'autorise le build</label>
+      <button id="build" class="primary" disabled>Construire l'APK</button>
+    </div>
+  </section>
+
+  <section class="panel wide" id="build-panel">
+    <h2>Build et preuves</h2>
+    <p class="empty" id="build-empty">Aucun build affiché. « Dernier build » recharge le plus récent.</p>
+    <button id="latest" class="ghost">Dernier build</button>
+    <div id="artifact" hidden>
+      <dl id="apk" class="kv"></dl>
+      <div class="two">
+ <table class="steps-table"><thead><tr><th>Étape</th><th>Résultat</th><th>Durée</th><th>Journal</th></tr></thead><tbody id="steps"></tbody></table>
+        <figure id="shot-fig" hidden><img id="shot" alt="Capture de l'APK sur l'émulateur"><figcaption id="shot-cap"></figcaption></figure>
+      </div>
+      <ul id="limits" class="limits"></ul>
+    </div>
+  </section>
+</main>
+<footer class="foot muted">Console locale · 127.0.0.1 uniquement · les sources ne sont jamais modifiées</footer>
+</body>
+</html>

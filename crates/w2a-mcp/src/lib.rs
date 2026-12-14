@@ -124,6 +124,14 @@ impl Server {
             .get("arguments")
             .and_then(Value::as_object)
             .unwrap_or(&empty);
+        self.call_tool(name, args)
+            .map(tool_result)
+            .ok_or_else(|| (INVALID_PARAMS, format!("outil inconnu : {name}")))
+    }
+
+    /// Appelle un outil et renvoie son contenu structuré (`status`, … ou `error`).
+    /// `None` si l'outil n'existe pas. Réutilisé tel quel par l'API web (`w2a ui`).
+    pub fn call_tool(&mut self, name: &str, args: &Map<String, Value>) -> Option<Value> {
         let outcome = match name {
             "w2a_inspect" => self.tool_inspect(args),
             "w2a_get_report" => self.tool_get_report(args),
@@ -131,11 +139,11 @@ impl Server {
             "w2a_plan_conversion" => self.tool_plan(args),
             "w2a_build_apk" => self.tool_build(args),
             "w2a_get_artifact" => self.tool_get_artifact(args),
-            other => return Err((INVALID_PARAMS, format!("outil inconnu : {other}"))),
+            _ => return None,
         };
-        Ok(match outcome {
-            Ok(content) => tool_result(content),
-            Err(e) => tool_result(json!({ "status": "failure", "error": e })),
+        Some(match outcome {
+            Ok(content) => content,
+            Err(e) => json!({ "status": "failure", "error": e }),
         })
     }
 

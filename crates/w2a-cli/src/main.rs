@@ -163,6 +163,11 @@ struct VerifyArgs {
     /// Texte qui doit apparaître dans la sortie du programme.
     #[arg(long)]
     expect: Option<String>,
+    /// Touches à envoyer après le lancement, séparées par des virgules :
+    /// UP, DOWN, LEFT, RIGHT, ENTER, TAB, SPACE, ESC, BACKSPACE, SHOT (capture),
+    /// WAIT:<ms>, ou du texte simple (`q`, `text:up`). Ex. : --keys UP,UP,SHOT,q
+    #[arg(long, value_delimiter = ',')]
+    keys: Vec<String>,
     #[arg(long, default_value_t = 90)]
     timeout: u64,
     #[arg(long, value_enum, default_value_t = Format::Markdown)]
@@ -402,7 +407,8 @@ fn run_verify(a: VerifyArgs) -> Result<()> {
             })?,
     };
     eprintln!("Vérification du build {build_id} sur appareil …");
-    let out = engine.verify(&a.path, &build_id, a.expect.as_deref(), a.timeout)?;
+    let keys = w2a_core::keys::parse_keys(&a.keys)?;
+    let out = engine.verify(&a.path, &build_id, a.expect.as_deref(), a.timeout, &keys)?;
     match a.format {
         Format::Json => println!("{}", to_json(&out.report)?),
         Format::Markdown => {
@@ -420,6 +426,9 @@ fn run_verify(a: VerifyArgs) -> Result<()> {
             }
             if let Some(s) = &r.screenshot {
                 println!("- Capture : {s}");
+            }
+            for (i, s) in r.key_shots.iter().enumerate() {
+                println!("- Capture SHOT {} : {s}", i + 1);
             }
             println!("\nSortie du programme :\n");
             for l in &r.transcript {

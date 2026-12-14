@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use w2a_app::ports::{DeviceRun, DeviceRunner};
 use w2a_domain::build::DeviceInfo;
+use w2a_domain::keys::{is_safe_text_char, KeyAction};
 use w2a_domain::{Result, W2aError};
 
 pub struct AdbDevice;
@@ -95,6 +96,7 @@ impl DeviceRunner for AdbDevice {
         app_id: &str,
         timeout_s: u64,
         screenshot: Option<&Path>,
+        keys: &[KeyAction],
     ) -> Result<DeviceRun> {
         let exe = adb_path();
         let adb = Adb {
@@ -114,6 +116,7 @@ impl DeviceRunner for AdbDevice {
         adb.checked("launch", &["shell", "am", "start", "-W", "-n", &component])?;
 
         let started = Instant::now();
+        let key_shots = play_keys(&adb, keys, screenshot)?;
         let mut transcript = Vec::new();
         let mut exit_code = None;
         while started.elapsed() < Duration::from_secs(timeout_s) {
@@ -154,6 +157,59 @@ impl DeviceRunner for AdbDevice {
             exit_code,
             transcript,
             screenshot: shot,
+            key_shots,
         })
     }
+}
+
+/// Capture d'écran PNG vers `p` ; `None` si l'appareil n'en renvoie pas.
+fn capture(adb: &Adb, p: &Path) -> Result<Option<PathBuf>> {
+    let o = adb.out(&["exec-out", "screencap", "-p"])?;
+    if o.status.success() && o.stdout.starts_with(b"\x89PNG") {
+        std::fs::write(p, &o.stdout).map_err(|e| W2aError::io(p, e))?;
+        Ok(Some(p.to_path_buf()))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Joue les actions `--keys` une fois le programme affiché.
+fn play_keys(adb: &Adb, keys: &[KeyAction], screenshot: Option<&Path>) -> Result<Vec<PathBuf>> {
+    let mut shots = Vec::new();
+    if keys.is_empty() {
+        return Ok(shots);
+    }
+    // Laisse au programme le temps de dessiner son premier écran.
+    std::thread::sleep(Duration::from_millis(1500));
+    let dir = screenshot
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    for action in keys {
+        match action {
+            KeyAction::Key { code, .. } => {
+                adb.checked("keys", &["shell", "input", "keyevent", &code.to_string()])?;
+            }
+            KeyAction::Text(t) => {
+                // Défense en profondeur : le domaine a déjà filtré, on revérifie avant le shell distant.
+                if !t.chars().all(is_safe_text_char) {
+                    return Err(W2aError::InvariantViolated(format!(
+                        "unsafe key text reached the device adapter: {t:?}"
+                    )));
+                }
+                adb.checked("keys", &["shell", "input", "text", t])?;
+            }
+            KeyAction::Wait(ms) => std::thread::sleep(Duration::from_millis(u64::from(*ms))),
+            KeyAction::Shot => {
+                // Petite pause : le terminal redessine de façon asynchrone.
+                std::thread::sleep(Duration::from_millis(500));
+                let p = dir.join(format!("screen-key-{}.png", shots.len() + 1));
+                if let Some(p) = capture(adb, &p)? {
+                    shots.push(p);
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Ok(shots)
 }

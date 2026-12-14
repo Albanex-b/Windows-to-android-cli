@@ -70,6 +70,8 @@ pub struct DeviceRun {
     pub exit_code: Option<i32>,
     pub transcript: Vec<String>,
     pub screenshot: Option<PathBuf>,
+    /// Captures prises par les actions `Shot`, dans l'ordre.
+    pub key_shots: Vec<PathBuf>,
 }
 
 /// Installe et lance une APK sur un appareil/émulateur, et en rapporte la sortie.
@@ -80,6 +82,8 @@ pub trait DeviceRunner: Send + Sync {
         app_id: &str,
         timeout_s: u64,
         screenshot: Option<&Path>,
+        // Joué après le démarrage ; les captures `Shot` vont à côté de `screenshot`.
+        keys: &[w2a_domain::keys::KeyAction],
     ) -> Result<DeviceRun>;
 }
 

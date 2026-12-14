@@ -115,6 +115,7 @@ impl Engine {
         build_id: &str,
         expect: Option<&str>,
         timeout_s: u64,
+        keys: &[w2a_domain::keys::KeyAction],
     ) -> Result<VerifyOutcome> {
         let build = self.build_report(path, build_id)?;
         let apk = build.apk.clone().ok_or_else(|| W2aError::NotFound {
@@ -145,10 +146,12 @@ impl Engine {
             &build.plan.app_id,
             timeout_s,
             Some(&shot),
+            keys,
         );
 
         let (mut device_info, mut exit_code, mut transcript, mut screenshot) =
             (None, None, Vec::new(), None);
+        let mut key_shots = Vec::new();
         let mut error = None;
         match run {
             Ok(r) => {
@@ -156,6 +159,11 @@ impl Engine {
                 exit_code = r.exit_code;
                 transcript = r.transcript;
                 screenshot = r.screenshot.map(|p| p.display().to_string());
+                key_shots = r
+                    .key_shots
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect();
             }
             Err(e) => error = Some(e),
         }
@@ -184,10 +192,13 @@ impl Engine {
      expected: expect.map(str::to_string),
      expected_found,
      screenshot,
+     keys: keys.to_vec(),
+     key_shots,
      duration_ms: started.elapsed().as_millis() as u64,
      error: error.as_ref().map(|e| e.to_payload()),
      limits: vec![
-  "Exécution sans interaction : un programme qui attend une saisie atteint le délai maximal.".into(),
+  "Un programme qui attend une saisie atteint le délai maximal, sauf si --keys le pilote (ex. --keys UP,SHOT,q).".into(),
+  "Un programme TUI qui quitte l'écran alternatif laisse un écran final vide : la preuve visuelle est alors dans les captures SHOT.".into(),
   "La transcription est l'écran final du terminal (2 000 lignes d'historique au plus).".into(),
      ],
  };

@@ -78,6 +78,12 @@ pub struct VerifyReport {
     pub expected: Option<String>,
     pub expected_found: Option<bool>,
     pub screenshot: Option<String>,
+    /// Actions envoyées pendant l'exécution (`--keys`).
+    #[serde(default)]
+    pub keys: Vec<crate::keys::KeyAction>,
+    /// Captures prises par les jetons `SHOT`, dans l'ordre.
+    #[serde(default)]
+    pub key_shots: Vec<String>,
     pub duration_ms: u64,
     pub error: Option<ErrorPayload>,
     pub limits: Vec<String>,

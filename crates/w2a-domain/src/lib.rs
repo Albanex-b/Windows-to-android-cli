@@ -15,6 +15,7 @@ pub mod deps;
 pub mod detect;
 pub mod error;
 pub mod fingerprint;
+pub mod keys;
 pub mod model;
 pub mod paths;
 pub mod plan;

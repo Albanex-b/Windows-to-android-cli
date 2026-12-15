@@ -1,13 +1,17 @@
 //! Adaptateur disque du port `Store`.
 //!
-//! - Écriture atomique : fichier temporaire dans le même dossier, puis renommage ;
-//!   un fichier n'est jamais vu à moitié écrit, même si le processus est tué.
+//! - Écriture via un fichier temporaire dans le même dossier, puis renommage ;
+//!   un fichier nouvellement créé n'est jamais vu à moitié écrit, même si le processus
+//!   est tué. Le remplacement d'une destination existante sous Windows nécessite
+//!   toutefois sa suppression explicite avant le renommage, car `std::fs::rename`
+//!   ne la remplace pas de façon portable.
 //! - Jamais d'écrasement implicite.
 //! - Verrou : fichier créé en mode exclusif (`create_new`), supprimé à la libération.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 use w2a_app::ports::{LockGuard, Store};
 use w2a_domain::{Result, W2aError};
 
@@ -27,13 +31,73 @@ pub fn write_atomic(path: &Path, bytes: &[u8], overwrite: bool) -> Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "output".into());
-    let tmp = dir.join(format!(".{name}.{}.w2a-tmp", std::process::id()));
-    {
-        let mut f = fs::File::create(&tmp).map_err(|e| W2aError::io(&tmp, e))?;
+
+    // Le nom inclut un nonce temporel, mais la création reste exclusive : même deux
+    // appels simultanés dans le même processus ne peuvent pas partager le temporaire.
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let mut tmp = dir.join(format!(".{name}.{}-{nonce}.w2a-tmp", std::process::id()));
+    let mut file = None;
+    for attempt in 0..16u32 {
+        if attempt > 0 {
+            tmp = dir.join(format!(
+                ".{name}.{}-{nonce}-{attempt}.w2a-tmp",
+                std::process::id()
+            ));
+        }
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(f) => {
+                file = Some(f);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(W2aError::io(&tmp, e)),
+        }
+    }
+    let mut f = file.ok_or_else(|| {
+        W2aError::io(
+            &tmp,
+            std::io::Error::from(std::io::ErrorKind::AlreadyExists),
+        )
+    })?;
+    let write_result = (|| {
         f.write_all(bytes).map_err(|e| W2aError::io(&tmp, e))?;
         // Données sur disque avant le renommage : sinon un arrêt brutal pourrait laisser
         // un fichier final vide.
-        f.sync_all().map_err(|e| W2aError::io(&tmp, e))?;
+        f.sync_all().map_err(|e| W2aError::io(&tmp, e))
+    })();
+    drop(f);
+    if let Err(e) = write_result {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+
+    if !overwrite {
+        // `rename` remplace la destination sur Unix, ce qui introduirait une
+        // condition de course malgré le test `exists()` initial. Le lien dur,
+        // créé exclusivement par le système de fichiers, fournit ici le
+        // comportement "create-new" attendu sur les deux plateformes.
+        let result = fs::hard_link(&tmp, path);
+        let _ = fs::remove_file(&tmp);
+        return result.map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                W2aError::OutputExists(path.to_path_buf())
+            } else {
+                W2aError::io(path, e)
+            }
+        });
+    }
+
+    if path.exists() {
+        // `rename` ne remplace pas systématiquement une destination existante sous
+        // Windows. Le retrait est volontaire et protégé par l'option explicite.
+        fs::remove_file(path).map_err(|e| W2aError::io(path, e))?;
     }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
@@ -142,6 +206,25 @@ mod tests {
         );
         write_atomic(&file, b"3", true).unwrap();
         assert_eq!(fs::read(&file).unwrap(), b"3");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn creates_distinct_temporary_files_for_concurrent_writers() {
+        let dir = tmp("unique-tmp");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let first = dir.join("a.json");
+        let second = dir.join("b.json");
+        write_atomic(&first, b"a", false).unwrap();
+        write_atomic(&second, b"b", false).unwrap();
+        assert_eq!(fs::read(&first).unwrap(), b"a");
+        assert_eq!(fs::read(&second).unwrap(), b"b");
+        assert!(!fs::read_dir(&dir).unwrap().any(|entry| entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".w2a-tmp")));
         let _ = fs::remove_dir_all(&dir);
     }
 

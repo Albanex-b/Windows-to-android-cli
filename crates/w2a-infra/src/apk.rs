@@ -97,13 +97,11 @@ impl ApkBuilder for AndroidApkBuilder {
                     rt.root.display()
                 ));
             }
-            ProjectKind::Go => {
-                if capture(Path::new("go"), &["version"]).is_none() {
-                    return Err(W2aError::ToolchainMissing {
-                        component: "Go toolchain".into(),
-                        searched: vec!["PATH".into()],
-                    });
-                }
+            ProjectKind::Go if capture(Path::new("go"), &["version"]).is_none() => {
+                return Err(W2aError::ToolchainMissing {
+                    component: "Go toolchain".into(),
+                    searched: vec!["PATH".into()],
+                });
             }
             _ => {}
         }

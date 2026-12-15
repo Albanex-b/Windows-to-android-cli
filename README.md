@@ -2,6 +2,10 @@
   <img src="docs/assets/banner.svg" alt="w2a — Windows vers Android" width="100%">
 </p>
 
+<p align="center">
+  🇫🇷 <b>Français</b> · <a href="docs/i18n/README.en.md">🇬🇧 English</a> · <a href="docs/i18n/README.es.md">🇪🇸 Español</a> · <a href="docs/i18n/README.de.md">🇩🇪 Deutsch</a> · <a href="docs/i18n/README.it.md">🇮🇹 Italiano</a> · <a href="docs/i18n/README.pt-BR.md">🇧🇷 Português</a> · <a href="docs/i18n/README.ru.md">🇷🇺 Русский</a> · <a href="docs/i18n/README.zh-CN.md">🇨🇳 简体中文</a> · <a href="docs/i18n/README.ja.md">🇯🇵 日本語</a> · <a href="docs/i18n/README.ko.md">🇰🇷 한국어</a> · <a href="docs/i18n/README.ar.md">🇸🇦 العربية</a> · <a href="docs/i18n/README.hi.md">🇮🇳 हिन्दी</a>
+</p>
+
 <h1 align="center">Windows-to-Android CLI <code>w2a</code></h1>
 
 <p align="center">
@@ -17,6 +21,13 @@
   <img alt="Android API 24-36" src="https://img.shields.io/badge/Android-API%2024--36-3DDC84?logo=android&logoColor=white">
   <img alt="Sans Gradle" src="https://img.shields.io/badge/build-sans%20Gradle-success">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-6%20outils-8A2BE2">
+  <br>
+  <a href="https://github.com/Albanex-b/Windows-to-android-cli/stargazers"><img alt="Étoiles" src="https://img.shields.io/github/stars/Albanex-b/Windows-to-android-cli?style=social"></a>
+  <a href="https://github.com/Albanex-b/Windows-to-android-cli/commits/main"><img alt="Dernier commit" src="https://img.shields.io/github/last-commit/Albanex-b/Windows-to-android-cli"></a>
+  <a href="https://github.com/Albanex-b/Windows-to-android-cli/issues"><img alt="Issues" src="https://img.shields.io/github/issues/Albanex-b/Windows-to-android-cli"></a>
+  <img alt="Plateforme hôte Windows" src="https://img.shields.io/badge/hôte-Windows%2010%2F11-0078D6?logo=windows&logoColor=white">
+  <img alt="README en 12 langues" src="https://img.shields.io/badge/README-12%20langues-ff69b4">
+  <img alt="PRs bienvenues" src="https://img.shields.io/badge/PRs-bienvenues-brightgreen">
 </p>
 
 <p align="center">

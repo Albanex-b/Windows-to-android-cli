@@ -11,3 +11,21 @@
 
 .w2a-setup/
 
+
+# Règles Android héritées du commit initial GitHub
+.gradle/
+build/
+.kotlin/
+local.properties
+*.log
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+output-metadata.json
+*.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+google-services.json
+*.hprof

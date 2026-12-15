@@ -83,8 +83,33 @@ public final class MainActivity extends Activity {
     }
 
     private void startSession() {
-        String libDir = getApplicationInfo().nativeLibraryDir;
-        String exe = libDir + "/libw2a_main.so";
+        if (!W2aConfig.PYTHON) {
+     launch(null);
+     return;
+ }
+        // Méthode runtime Python : extraction de la stdlib (premier lancement seulement)
+        // hors du fil UI, puis lancement de l'interpréteur.
+        setStatus("● préparation de Python…", Theme.ACCENT, false);
+        Thread t = new Thread(() -> {
+     try {
+  File root = PythonAssets.prepare(getApplicationContext());
+         ui.post(() -> launch(root));
+            } catch (IOException | RuntimeException e) {
+         ui.post(() -> {
+      emulator.feed("\033[31mw2a : extraction de Python impossible : " + e.getMessage() + "\033[0m\r\n");
+      terminal.onScreenUpdated();
+      setStatus("■ échec du lancement", Theme.ERROR, true);
+         });
+     }
+        }, "w2a-python-extract");
+ t.setDaemon(true);
+ t.start();
+    }
+
+    /** @param pyRoot racine Python extraite, ou {@code null} pour un programme natif. */
+    private void launch(File pyRoot) {
+ String libDir = getApplicationInfo().nativeLibraryDir;
+ String exe = libDir + "/libw2a_main.so";
         File home = new File(getFilesDir(), "home");
         File tmp = getCacheDir();
         //noinspection ResultOfMethodCallIgnored
@@ -106,9 +131,19 @@ public final class MainActivity extends Activity {
         }
         Collections.addAll(env, W2aConfig.EXTRA_ENV);
 
-        String[] argv = new String[W2aConfig.ARGS.length + 1];
-        argv[0] = W2aConfig.PROGRAM_NAME;
-        System.arraycopy(W2aConfig.ARGS, 0, argv, 1, W2aConfig.ARGS.length);
+        List<String> args = new ArrayList<>();
+        args.add(W2aConfig.PROGRAM_NAME);
+        if (pyRoot != null) {
+     env.add("PYTHONHOME=" + new File(pyRoot, "python").getAbsolutePath());
+     env.add("LD_LIBRARY_PATH=" + libDir);
+     env.add("PYTHONUNBUFFERED=1");
+     env.add("PYTHONUTF8=1");
+            // Pas de __pycache__ à côté de sources qu'on réextrait à chaque mise à jour.
+            env.add("PYTHONDONTWRITEBYTECODE=1");
+     args.add(new File(pyRoot, "app/__w2a_main__.py").getAbsolutePath());
+        }
+        Collections.addAll(args, W2aConfig.ARGS);
+        String[] argv = args.toArray(new String[0]);
 
  try {
             session = Session.start(exe, argv, env, home.getAbsolutePath(),

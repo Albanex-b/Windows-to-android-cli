@@ -9,7 +9,9 @@
  *  - toutes les dates sont fixes : deux builds identiques donnent le même octet près
  *    (avant signature).
  *
- * Usage : java ApkPack.java <base.apk> <sortie.apk> <classes.dex> <dossier-lib>
+ * Usage : java ApkPack.java <base.apk> <sortie.apk> <classes.dex> <dossier-lib> [dossier-assets]
+ *  - assets (méthode runtime Python) : noms toujours avec « / », même sous Windows
+ *    (aapt2 -A y écrit des « \ », introuvables pour l'AssetManager).
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 import java.io.ByteArrayOutputStream;
@@ -33,8 +35,8 @@ public class ApkPack {
     private static final long FIXED_TIME = 315_532_800_000L + 86_400_000L; // 1980-01-02 UTC
 
     public static void main(String[] args) throws IOException {
-        if (args.length != 4) {
-     System.err.println("usage: ApkPack <base.apk> <out.apk> <classes.dex> <lib-dir>");
+        if (args.length != 4 && args.length != 5) {
+     System.err.println("usage: ApkPack <base.apk> <out.apk> <classes.dex> <lib-dir> [assets-dir]");
      System.exit(2);
         }
  Path base = Paths.get(args[0]);
@@ -66,6 +68,19 @@ public class ApkPack {
      for (Path p : libs) {
          String rel = libDir.relativize(p).toString().replace('\\', '/');
          put(zos, "lib/" + rel, Files.readAllBytes(p), true);
+     }
+
+     if (args.length == 5) {
+         Path assets = Paths.get(args[4]);
+  List<Path> files = new ArrayList<>();
+  try (Stream<Path> s = Files.walk(assets)) {
+      s.filter(Files::isRegularFile).forEach(files::add);
+  }
+         Collections.sort(files);
+         for (Path p : files) {
+      String rel = assets.relativize(p).toString().replace('\\', '/');
+      put(zos, "assets/" + rel, Files.readAllBytes(p), false);
+         }
      }
  }
     }

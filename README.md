@@ -1,98 +1,137 @@
-# Windows-to-Android CLI (`w2a`)
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="w2a — Windows vers Android" width="100%">
+</p>
 
-`w2a` inspecte un programme Windows en ligne de commande, propose un plan de portage, construit une APK Android sans Gradle, puis fournit une preuve d'exécution sur émulateur ou appareil.
+<h1 align="center">Windows-to-Android CLI <code>w2a</code></h1>
 
-## État du projet
+<p align="center">
+  <b>Transformez vos programmes Windows en ligne de commande en applications Android autonomes, signées et vérifiées.</b><br>
+  Sans Gradle, sans root, sans Termux.
+</p>
 
-Version actuelle : **0.2.0**.
+<p align="center">
+  <a href="https://github.com/Albanex-b/Windows-to-android-cli/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Albanex-b/Windows-to-android-cli/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.0-3ddc84">
+  <a href="LICENSE-MIT"><img alt="Licence MIT ou Apache-2.0" src="https://img.shields.io/badge/licence-MIT%20%7C%20Apache--2.0-blue"></a>
+  <img alt="Rust 1.82+" src="https://img.shields.io/badge/rust-1.82%2B-orange?logo=rust">
+  <img alt="Android API 24-36" src="https://img.shields.io/badge/Android-API%2024--36-3DDC84?logo=android&logoColor=white">
+  <img alt="Sans Gradle" src="https://img.shields.io/badge/build-sans%20Gradle-success">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-6%20outils-8A2BE2">
+</p>
 
-Le parcours réellement validé est :
+<p align="center">
+  <img alt="C" src="https://img.shields.io/badge/C%2FC%2B%2B-vérifié-00599C?logo=c&logoColor=white">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-vérifié-000000?logo=rust">
+  <img alt="Go" src="https://img.shields.io/badge/Go-vérifié-00ADD8?logo=go&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python%203.14-vérifié-3776AB?logo=python&logoColor=white">
+  <img alt="Node" src="https://img.shields.io/badge/Node-prévu-lightgrey?logo=nodedotjs">
+</p>
+
+---
+
+## Pourquoi
+
+Beaucoup d'outils utiles n'existent qu'en ligne de commande Windows. `w2a` veut les rendre utilisables sur un téléphone Android, **dans une vraie application**, sans demander à l'utilisateur d'installer Termux ou une distribution Linux.
+
+**Feuille de route :**
+
+1. ✅ **Applications console portables** : C, C++, Rust, Go et Python, avec rendu terminal (ANSI, TUI, menus interactifs).
+2. 🔜 **Applications graphiques** : logiciels uniquement, pas de jeux.
+
+## Démo
+
+Le projet Python réel [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (81 fichiers, menu interactif) converti en APK et vérifié sur émulateur Android 14 :
+
+<p align="center">
+  <img src="docs/assets/demo-python-menu.png" alt="f-ck_data_brokers sur Android" width="260">
+  &nbsp;&nbsp;
+  <img src="docs/assets/demo-python-hello.png" alt="python-hello sur Android : json, hashlib, sqlite3, ssl" width="260">
+</p>
 
 ```text
-inspect → plan --yes → build → verify
+$ w2a verify ../f-ck_data_brokers --keys "WAIT:6000,SHOT,0,ENTER,WAIT:800,y,ENTER" --expect "Get started"
+- Appareil : emulator-5554 (x86_64, API 34)
+- Code de sortie : 0
+- Texte attendu « Get started » : trouvé
 ```
 
-Des preuves ont été obtenues pour des programmes C, Go et Rust/TUI sur un émulateur Android API 34 x86_64. Le build produit deux ABI par défaut (`arm64-v8a` et `x86_64`), une APK signée en debug et alignée sur 16 Kio.
+## Comment ça marche
 
-## Installation depuis les sources
+<p align="center">
+  <img src="docs/assets/pipeline.svg" alt="inspect → plan → build → verify" width="100%">
+</p>
 
-Pré-requis :
+| Langage | Méthode | Ce que contient l'APK |
+|---|---|---|
+| C / C++ | `ndk` | binaire natif compilé avec le NDK |
+| Rust | `ndk` | binaire `cargo build --target *-linux-android` |
+| Go | `ndk` | binaire `GOOS=android` (cgo + NDK) |
+| Python | `runtime` | CPython 3.14 officiel pour Android, bibliothèque standard et votre code |
+| `.exe` sans sources | `hybrid` | analyse seulement (voir [docs/migration-exe.md](docs/migration-exe.md)) |
 
-- Rust stable avec les cibles Android nécessaires ;
-- JDK 11 ou plus récent ;
-- Android SDK command-line tools ;
-- Platform-Tools, Build-Tools, une plateforme Android et le NDK ;
-- `adb` pour `verify` ;
-- Go ou Cargo pour les projets correspondants.
+Chaque APK embarque un **terminal Android natif** (PTY, couleurs 24 bits, rangée de touches ESC/TAB/CTRL/flèches). Elle est construite pour `arm64-v8a` (téléphones) et `x86_64` (émulateur), signée en v2/v3 et alignée sur 16 Kio (exigence d'Android 15+).
 
-Le script Windows prépare un SDK local :
+## Démarrage rapide
 
 ```powershell
+# 1. Outils Android (SDK, NDK, émulateur) dans ~/.w2a/android-sdk
 pwsh ./scripts/setup-android-sdk.ps1
-$env:ANDROID_HOME = "$HOME/.w2a/android-sdk"
+# 2. Pour les projets Python : CPython officiel pour Android (SHA-256 vérifiés)
+pwsh ./scripts/setup-python-android.ps1
+# 3. Compiler w2a
+cargo build --release
 ```
-
-Construire les binaires :
 
 ```powershell
-cargo build --workspace
+w2a doctor       # vérifie la chaîne d'outils
+w2a inspect C:\projets\hello   # rapport de compatibilité (lecture seule)
+w2a plan    C:\projets\hello --yes    # plan confirmé, lié au hash des sources
+w2a build   C:\projets\hello          # → .w2a/out/hello.apk
+w2a verify  C:\projets\hello --expect "Bonjour"   # preuve sur émulateur
 ```
 
-## Utilisation
+Programme interactif : `w2a verify <projet> --keys "UP,DOWN,SHOT,ENTER,q"`.
 
-```powershell
-w2a inspect C:\projets\hello --format markdown
-w2a plan C:\projets\hello --yes
-w2a build C:\projets\hello
-w2a verify C:\projets\hello --expect "Hello, Android!"
-w2a builds C:\projets\hello
-w2a doctor
+Les rapports, journaux et captures sont conservés sous `.w2a/` dans le projet. **Les sources ne sont jamais modifiées.**
+
+## Pour les agents IA (MCP)
+
+`w2a-mcp` est un serveur MCP (JSON-RPC sur stdio) qui expose 6 outils : `w2a_inspect`, `w2a_get_report`, `w2a_list_targets`, `w2a_plan_conversion`, `w2a_build_apk` et `w2a_get_artifact`.
+
+```json
+{ "mcpServers": { "w2a": { "command": "C:\\chemin\\vers\\target\\release\\w2a-mcp.exe" } } }
 ```
 
-Pour un programme interactif, utilisez la liste blanche d'actions :
+Le build exige `confirm: true`, et les sorties restent dans le dossier du projet. [`SKILL.md`](SKILL.md) donne à un agent la marche à suivre complète.
 
-```powershell
-w2a verify C:\projets\tui --keys "UP,UP,SHOT,DOWN,SHOT,q" --timeout 40
-```
+Il existe aussi une console web locale : `w2a ui --port 7878`. Elle écoute en local uniquement, vérifie `Host` et `Origin`, applique une CSP stricte et protège contre le CSRF.
 
-Les sorties, rapports, journaux et captures sont conservés sous `.w2a/` dans le projet. Les sources ne sont jamais modifiées par `inspect`, `plan` ou `build`.
+## Garde-fous
 
-## MCP et interface web
+- Aucun build sans plan **confirmé**.
+- Si les sources changent après le plan, le build est refusé (`PLAN_STALE`).
+- Si les sources changent pendant le build, l'APK n'est pas publiée.
+- Les chemins sont confinés au projet (MCP et web), et les écritures sont atomiques.
+- Les erreurs ont des codes stables (`TOOLCHAIN_MISSING`, `OUTPUT_MISMATCH`, `TIMEOUT`…), chacun avec une piste de correction.
 
-Le serveur MCP stdio se lance avec :
+## Limites actuelles
 
-```powershell
-cargo run -p w2a-mcp
-```
-
-Il expose six outils : inspection, rapport, cibles, plan, build et récupération d'artefact. La confirmation explicite est obligatoire avant le build.
-
-L'interface web locale se lance avec :
-
-```powershell
-cargo run -p w2a-cli -- ui --port 7878
-```
-
-Elle est limitée à la boucle locale, vérifie `Host` et `Origin`, et ne remplace pas l'authentification d'un service distant.
-
-## Limites connues
-
-- Les projets Python et Node sont détectés et analysés, mais leur méthode runtime complète n'est pas encore fournie par le builder Android.
-- `verify` est non interactif par défaut ; les programmes qui attendent une entrée doivent utiliser `--keys`.
-- La transcription est récupérée depuis le runtime debug et ne constitue pas un système de logs de production.
-- La signature debug est destinée aux tests. Pour distribuer une APK, fournir les variables de keystore documentées dans `docs/user-guide.md`.
-- Aucun fichier n'est publié si l'empreinte des sources change ou si une invariant de sécurité échoue.
+- **Python** : bibliothèque standard et code pur Python du projet uniquement. Les dépendances pip ne sont pas encore installées dans l'APK. Une APK Python pèse environ 32 Mio pour deux ABI.
+- **Node** : détecté et analysé, pas encore construisible.
+- **GUI Windows** (Win32, WinForms, WPF) : pas encore pris en charge, c'est l'étape 2 de la feuille de route.
+- Un programme interactif doit être piloté par `--keys` pour que `verify` se termine.
+- La signature debug sert aux tests. Pour une release, utilisez une keystore externe (`W2A_KEYSTORE`…).
 
 ## Documentation
 
-- [`docs/user-guide.md`](docs/user-guide.md) — parcours utilisateur et dépannage ;
-- [`docs/architecture.md`](docs/architecture.md) — Clean Architecture et ports/adaptateurs ;
-- [`docs/mcp-web.md`](docs/mcp-web.md) — MCP stdio et console web ;
-- [`docs/migration-exe.md`](docs/migration-exe.md) — limites spécifiques aux exécutables PE ;
-- [`SKILL.md`](SKILL.md) — guide court pour l'intégration dans un agent.
+| | |
+|---|---|
+| [Guide utilisateur](docs/user-guide.md) | parcours complet, méthode runtime Python, dépannage |
+| [Architecture](docs/architecture.md) | Clean Architecture, ports et adaptateurs, 8 crates |
+| [MCP et web](docs/mcp-web.md) | serveur MCP stdio, console web, sécurité |
+| [Exécutables PE](docs/migration-exe.md) | limites pour les `.exe` sans sources |
+| [Développement](docs/development.md) | commandes, contrôles, contribution |
 
-## Qualité
+## Licence
 
-Les contrôles de livraison incluent `cargo fmt`, Clippy avec `-D warnings`, les tests workspace, des builds APK C/Go/Rust, des vérifications `adb`, et une matrice responsive de l'interface web. Voir `docs/development.md` pour les commandes.
-
-Licence double MIT ou Apache-2.0. Voir `LICENSE-MIT` et `LICENSE-APACHE`.
+Double licence **MIT** ou **Apache-2.0**, au choix : voir [`LICENSE-MIT`](LICENSE-MIT) et [`LICENSE-APACHE`](LICENSE-APACHE). Les APK Python redistribuent CPython, sous licence PSF : voir [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

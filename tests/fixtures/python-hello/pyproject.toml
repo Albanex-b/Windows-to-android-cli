@@ -1,0 +1,7 @@
+[project]
+name = "python-hello"
+version = "1.0.0"
+requires-python = ">=3.8"
+
+[project.scripts]
+python-hello = "hello.cli:main"

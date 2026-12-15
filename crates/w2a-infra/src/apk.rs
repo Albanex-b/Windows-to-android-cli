@@ -12,6 +12,7 @@
 //! Un export Gradle pour Android Studio reste possible (docs/ARCHITECTURE.md).
 
 use crate::process::{capture, Cmd, Runner};
+use crate::pyruntime;
 use crate::sdk::{self, AndroidToolchain};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ use w2a_app::ports::{ApkBuilder, BuildJob, BuiltApk};
 use w2a_domain::build::{ApkInfo, SigningInfo, StepRecord};
 use w2a_domain::fingerprint::sha256_hex;
 use w2a_domain::plan::{Abi, ConversionPlan, Signing};
-use w2a_domain::{ProjectKind, Result, W2aError};
+use w2a_domain::{Method, ProjectKind, Result, W2aError};
 
 #[derive(Default)]
 pub struct AndroidApkBuilder {
@@ -85,6 +86,17 @@ impl ApkBuilder for AndroidApkBuilder {
                         .join(", ")
                 ));
             }
+            ProjectKind::Python if plan.method == Method::Runtime => {
+                let rt = pyruntime::locate()?;
+                for &abi in &plan.abis {
+                    rt.prefix(abi)?;
+                }
+                lines.push(format!(
+                    "python runtime: CPython {} ({})",
+                    rt.version,
+                    rt.root.display()
+                ));
+            }
             ProjectKind::Go => {
                 if capture(Path::new("go"), &["version"]).is_none() {
                     return Err(W2aError::ToolchainMissing {
@@ -116,6 +128,30 @@ impl ApkBuilder for AndroidApkBuilder {
             env,
         };
 
+        // Méthode runtime Python : interpréteur officiel + assets (stdlib, application).
+        let python = match &job.python_main {
+            Some(main_py) => {
+                let rt = pyruntime::locate()?;
+                let assets = w.join("apk").join("assets");
+                let started = std::time::Instant::now();
+                let count = rt.stage_assets(&plan.abis, &job.source_copy, main_py, &assets)?;
+                run.steps.push(StepRecord {
+                    name: "python-assets".into(),
+                    command: format!(
+                        "stage CPython {} stdlib + app ({count} fichiers) -> {}",
+                        rt.version,
+                        assets.display()
+                    ),
+                    duration_ms: started.elapsed().as_millis() as u64,
+                    exit_code: Some(0),
+                    ok: true,
+                    log: String::new(),
+                });
+                Some((rt, assets))
+            }
+            None => None,
+        };
+
         // 1. Programme + PTY, pour chaque ABI.
         let pty_c = android_dir.join("jni").join("w2a_pty.c");
         write(&pty_c, tpl::PTY_C.as_bytes())?;
@@ -123,7 +159,31 @@ impl ApkBuilder for AndroidApkBuilder {
             let out_dir = lib_root.join(abi.as_str());
             io(&out_dir, fs::create_dir_all(&out_dir))?;
             let program = out_dir.join(tpl::PROGRAM_LIB_NAME);
-            compile_program(&mut run, &tc, job, abi, &program)?;
+            match &python {
+                Some((rt, _)) => {
+                    let launch_c = android_dir.join("jni").join("w2a_pylaunch.c");
+                    write(&launch_c, tpl::PY_LAUNCH_C.as_bytes())?;
+                    let prefix = rt.prefix(abi)?;
+                    run.run(
+                        &format!("python-launcher-{}", abi.as_str()),
+                        Cmd::new(tc.clang(false))
+                            .arg(format!("--target={}", abi.clang_target(plan.min_sdk)))
+                            .args(["-O2", "-fPIE", "-pie", "-Wl,-z,max-page-size=16384", "-I"])
+                            .arg(rt.include_dir(&prefix))
+                            .arg("-o")
+                            .arg(&program)
+                            .arg(&launch_c)
+                            .arg("-L")
+                            .arg(prefix.join("lib"))
+                            .arg(format!("-lpython{}", rt.version)),
+                    )?;
+                    for lib in rt.shared_libs(&prefix)? {
+                        let name = lib.file_name().unwrap_or_default();
+                        io(&lib, fs::copy(&lib, out_dir.join(name)))?;
+                    }
+                }
+                None => compile_program(&mut run, &tc, job, abi, &program)?,
+            }
             run.run(
                 &format!("pty-{}", abi.as_str()),
                 Cmd::new(tc.clang(false))
@@ -158,19 +218,16 @@ impl ApkBuilder for AndroidApkBuilder {
                 .arg(&res_dir),
         )?;
         let base_apk = w.join("base.apk");
-        run.run(
-            "aapt2-link",
-            Cmd::new(tc.tool("aapt2"))
-                .args(["link", "-o"])
-                .arg(&base_apk)
-                .arg("-I")
-                .arg(&tc.platform_jar)
-                .arg("--manifest")
-                .arg(&manifest)
-                .args(["--min-sdk-version", &plan.min_sdk.to_string()])
-                .args(["--target-sdk-version", &plan.target_sdk.to_string()])
-                .arg(&res_zip),
-        )?;
+        let link = Cmd::new(tc.tool("aapt2"))
+            .args(["link", "-o"])
+            .arg(&base_apk)
+            .arg("-I")
+            .arg(&tc.platform_jar)
+            .arg("--manifest")
+            .arg(&manifest)
+            .args(["--min-sdk-version", &plan.min_sdk.to_string()])
+            .args(["--target-sdk-version", &plan.target_sdk.to_string()]);
+        run.run("aapt2-link", link.arg(&res_zip))?;
 
         // 3. Runtime Java → dex.
         let java_src = android_dir.join("java");
@@ -181,7 +238,11 @@ impl ApkBuilder for AndroidApkBuilder {
             sources.push(p);
         }
         let config = java_src.join("io/w2a/runtime/W2aConfig.java");
-        write(&config, tpl::render_config_java(plan).as_bytes())?;
+        let py_version = python.as_ref().map(|(rt, _)| rt.version.as_str());
+        write(
+            &config,
+            tpl::render_config_java(plan, py_version).as_bytes(),
+        )?;
         sources.push(config);
         let classes = android_dir.join("classes");
         io(&classes, fs::create_dir_all(&classes))?;
@@ -226,7 +287,8 @@ impl ApkBuilder for AndroidApkBuilder {
                 .arg(&base_apk)
                 .arg(&unsigned)
                 .arg(dex_dir.join("classes.dex"))
-                .arg(&lib_root),
+                .arg(&lib_root)
+                .args(python.as_ref().map(|(_, assets)| assets.clone())),
         )?;
         let aligned = w.join("aligned.apk");
         run.run(

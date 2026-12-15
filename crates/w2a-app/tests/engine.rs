@@ -136,6 +136,8 @@ enum Mode {
 }
 
 struct FakeBuilder {
+    /// Dernier point d'entrée Python reçu (méthode runtime).
+    seen_python: Arc<Mutex<Option<String>>>,
     mode: Mode,
     store: StoreHandle,
     files: Files,
@@ -146,6 +148,7 @@ impl ApkBuilder for FakeBuilder {
         Ok(vec!["fake".into()])
     }
     fn build(&self, job: &BuildJob<'_>, steps: &mut Vec<StepRecord>) -> Result<BuiltApk> {
+        *self.seen_python.lock().unwrap() = job.python_main.clone();
         steps.push(StepRecord {
             name: "compile".into(),
             command: "fake-cc".into(),
@@ -200,6 +203,7 @@ impl ApkBuilder for FakeBuilder {
 }
 
 struct World {
+    seen_python: Arc<Mutex<Option<String>>>,
     engine: Engine,
     store: StoreHandle,
     files: Files,
@@ -216,12 +220,15 @@ fn world(mode: Mode) -> World {
         b"project(hello C)\nadd_executable(hello main.c)\n".to_vec(),
     );
     let store = StoreHandle(Arc::new(MemStore::default()));
+    let seen_python = Arc::new(Mutex::new(None));
     let builder = FakeBuilder {
+        seen_python: seen_python.clone(),
         mode,
         store: store.clone(),
         files: files.clone(),
     };
     World {
+        seen_python,
         engine: Engine::new(
             Arc::new(MemTrees(files.clone())),
             Arc::new(store.clone()),
@@ -401,7 +408,7 @@ fn concurrent_build_is_refused_and_lock_is_released_after() {
 }
 
 #[test]
-fn hybrid_and_runtime_methods_are_explicitly_unsupported() {
+fn hybrid_method_is_explicitly_unsupported() {
     let w = world(Mode::Succeed);
     let req = PlanRequest {
         method: Some(Method::Hybrid),
@@ -415,6 +422,37 @@ fn hybrid_and_runtime_methods_are_explicitly_unsupported() {
         .err()
         .unwrap();
     assert_eq!(err.code(), "UNSUPPORTED_CONVERSION");
+}
+
+#[test]
+fn python_runtime_build_receives_generated_entry_point() {
+    let w = world(Mode::Succeed);
+    {
+        let mut f = w.files.lock().unwrap();
+        f.clear();
+        f.insert(
+            "pyproject.toml".into(),
+            b"[project]\nname = \"outil\"\n\n[project.scripts]\noutil = \"outil.cli:main\"\n"
+                .to_vec(),
+        );
+        f.insert(
+            "src/outil/cli.py".into(),
+            b"def main():\n    print('ok')\n".to_vec(),
+        );
+    }
+    let plan = confirmed_plan(&w);
+    assert_eq!(plan.kind, ProjectKind::Python);
+    assert_eq!(plan.method, Method::Runtime);
+    let out = w
+        .engine
+        .build(Path::new("/proj"), &plan, &BuildRequest::default())
+        .unwrap();
+    assert!(out.error.is_none(), "{:?}", out.error);
+    let main = w.seen_python.lock().unwrap().clone().expect("python_main");
+    assert!(
+        main.contains("importlib.import_module(\"outil.cli\")"),
+        "{main}"
+    );
 }
 
 #[test]

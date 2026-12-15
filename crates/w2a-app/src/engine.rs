@@ -319,6 +319,8 @@ impl Engine {
         let fp_before = inspect::fingerprint(tree.as_ref(), max_bytes);
         check_buildable(plan, &fp_before)?;
         check_method_buildable(plan)?;
+        // Précondition comme les autres : une cible Python introuvable échoue sans trace.
+        let python_main = python_main(tree.as_ref(), plan)?;
 
         let dest = match &req.output {
             Some(p) => p.clone(),
@@ -360,6 +362,7 @@ impl Engine {
                     source_copy: source_copy.clone(),
                     compile_units,
                     include_dirs,
+                    python_main,
                     work_dir: work_dir.clone(),
                     logs_dir: logs_dir.clone(),
                     step_timeout_s: self.options.step_timeout_s,
@@ -491,13 +494,15 @@ struct ArchivedReport {
 
 fn check_method_buildable(plan: &ConversionPlan) -> Result<()> {
     match plan.method {
- Method::Ndk => Ok(()),
+        Method::Ndk => Ok(()),
+        Method::Runtime if plan.kind == ProjectKind::Python => Ok(()),
  Method::Runtime => Err(W2aError::Unsupported {
      what: format!("runtime build for {}", plan.kind.as_str()),
-     reason: "L'embarquement d'un interpréteur Python/Node (rootfs + proot) n'est pas encore construit par \
-       w2a build : voir docs/user-guide.md, section « Méthode runtime »."
+     reason: "Seul le runtime Python (CPython officiel pour Android) est construit par \
+       w2a build ; Node n'est pas encore pris en charge : voir docs/user-guide.md, \
+       section « Méthode runtime »."
   .into(),
- }),
+        }),
  Method::Hybrid => Err(W2aError::Unsupported {
      what: "hybrid build".into(),
      reason: "La méthode hybrid produit une analyse et un plan de réécriture assistée, pas d'APK : \
@@ -505,6 +510,28 @@ fn check_method_buildable(plan: &ConversionPlan) -> Result<()> {
   .into(),
  }),
     }
+}
+
+/// Méthode runtime Python : point d'entrée généré à partir de la cible du plan,
+/// retrouvée par la même inspection que le rapport.
+fn python_main(tree: &dyn SourceTree, plan: &ConversionPlan) -> Result<Option<String>> {
+    if !(plan.method == Method::Runtime && plan.kind == ProjectKind::Python) {
+        return Ok(None);
+    }
+    let ins = inspect::inspect(tree, &InspectOptions::default())?;
+    let target = ins
+        .report
+        .targets
+        .iter()
+        .find(|t| t.name == plan.target)
+        .ok_or_else(|| {
+            W2aError::InvalidPlan(format!(
+                "cible Python « {} » introuvable dans le projet (relancez w2a plan)",
+                plan.target
+            ))
+        })?;
+    let entry = w2a_domain::python::entry_for(target)?;
+    Ok(Some(w2a_domain::python::bootstrap(&entry, &plan.target)))
 }
 
 /// Unités de compilation C/C++ : tous les fichiers sources, sauf les points d'entrée

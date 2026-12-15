@@ -19,6 +19,7 @@ pub mod keys;
 pub mod model;
 pub mod paths;
 pub mod plan;
+pub mod python;
 pub mod report;
 pub mod rules;
 pub mod scan;

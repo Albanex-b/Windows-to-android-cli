@@ -35,6 +35,10 @@ pub const RUNTIME_JAVA: &[(&str, &str)] = &[
         "io/w2a/runtime/Theme.java",
         include_str!("../template/runtime/java/io/w2a/runtime/Theme.java"),
     ),
+    (
+        "io/w2a/runtime/PythonAssets.java",
+        include_str!("../template/runtime/java/io/w2a/runtime/PythonAssets.java"),
+    ),
 ];
 
 /// Test JVM de l'émulateur (exécuté par `cargo test -p w2a-android` si un JDK est présent).
@@ -43,6 +47,13 @@ pub const EMULATOR_TEST_JAVA: &str =
 
 /// Source C du pseudo-terminal JNI (compilée en `libw2a_pty.so` pour chaque ABI).
 pub const PTY_C: &str = include_str!("../template/runtime/jni/w2a_pty.c");
+
+/// Méthode runtime Python : lanceur natif (`Py_BytesMain`), compilé en
+/// `libw2a_main.so` et lié à `libpython3.x.so`.
+pub const PY_LAUNCH_C: &str = include_str!("../template/runtime/jni/w2a_pylaunch.c");
+
+/// Index des assets à extraire au premier lancement (méthode runtime Python).
+pub const PY_ASSET_INDEX: &str = "w2a-files.txt";
 
 /// Outil hôte d'assemblage de l'APK (`java ApkPack.java …`).
 pub const APK_PACK_JAVA: &str = include_str!("../template/tools/ApkPack.java");
@@ -129,7 +140,8 @@ pub fn render_manifest(plan: &ConversionPlan) -> String {
 }
 
 /// Classe de configuration lue par le runtime (titre, rendu, arguments…).
-pub fn render_config_java(plan: &ConversionPlan) -> String {
+/// `python_version` : `Some("3.14")` pour la méthode runtime Python, sinon `None`.
+pub fn render_config_java(plan: &ConversionPlan, python_version: Option<&str>) -> String {
     let rendering = match plan.rendering {
         Rendering::Raw => "raw",
         Rendering::Ansi => "ansi",
@@ -148,6 +160,8 @@ pub fn render_config_java(plan: &ConversionPlan) -> String {
   \x20   static final String[] ARGS = {args};\n\
          \x20   static final String[] EXTRA_ENV = {{}};\n\
          \x20   static final boolean TRANSCRIPT_LOG = {transcript};\n\
+         \x20   static final boolean PYTHON = {python};\n\
+         \x20   static final String PY_VERSION = {py_version};\n\
   }}\n",
         version = w2a_domain::TOOL_VERSION,
         title = java_string(&plan.label),
@@ -157,6 +171,8 @@ pub fn render_config_java(plan: &ConversionPlan) -> String {
         // Transcription dans logcat seulement pour les builds de debug (preuve pour
         // `w2a verify`) ; jamais en release.
         transcript = plan.signing == w2a_domain::plan::Signing::Debug,
+        python = python_version.is_some(),
+        py_version = java_string(python_version.unwrap_or("")),
     )
 }
 
@@ -203,13 +219,19 @@ mod tests {
 
     #[test]
     fn config_java_escapes_strings() {
-        let j = render_config_java(&plan());
+        let j = render_config_java(&plan(), None);
         assert!(
             j.contains(r#"static final String[] ARGS = {"--x", "a\"b\\c"};"#),
             "{j}"
         );
         assert!(j.contains("\\u00e9"), "accent échappé : {j}");
         assert!(j.contains("RENDERING = \"ansi\""));
+        assert!(j.contains("PYTHON = false"));
+        let p = render_config_java(&plan(), Some("3.14"));
+        assert!(
+            p.contains("PYTHON = true") && p.contains("PY_VERSION = \"3.14\""),
+            "{p}"
+        );
     }
 
     #[test]

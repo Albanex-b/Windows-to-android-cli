@@ -12,6 +12,10 @@ The project does not copy third-party source code into the repository except for
 
 The Android SDK command-line tools, platform, Build-Tools, emulator and NDK are downloaded by the setup script from Google's distribution endpoints. They are not redistributed by this repository. Their own license agreements apply on the machine where they are installed.
 
+## CPython for Android (runtime method)
+
+`scripts/setup-python-android.ps1` downloads the official CPython "Android embeddable package" from python.org. It is not stored in this repository. APKs built with the Python runtime method **redistribute** CPython, its standard library, OpenSSL, SQLite and the other components listed in CPython's license file. These are covered by the Python Software Foundation License and the licenses it references (`LICENSE.txt` in the package's standard library). Ship those notices with any distributed APK.
+
 ## JDK, Go and Rust toolchains
 
 The JDK, Go toolchain and Rust toolchain are external prerequisites. Each installation remains under its own license and is not bundled in the source distribution.

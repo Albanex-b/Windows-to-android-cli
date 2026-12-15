@@ -53,6 +53,9 @@ pub struct BuildJob<'a> {
     pub compile_units: Vec<String>,
     /// Dossiers d'en-têtes (relatifs à `source_copy`).
     pub include_dirs: Vec<String>,
+    /// Méthode runtime Python : contenu de `__w2a_main__.py` (point d'entrée généré
+    /// par le domaine). `None` pour les autres méthodes.
+    pub python_main: Option<String>,
     pub work_dir: PathBuf,
     pub logs_dir: PathBuf,
     pub step_timeout_s: u64,

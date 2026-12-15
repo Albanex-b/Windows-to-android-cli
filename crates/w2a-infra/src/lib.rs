@@ -8,6 +8,7 @@ pub mod apk;
 pub mod device;
 pub mod fs_tree;
 pub mod process;
+pub mod pyruntime;
 pub mod sdk;
 pub mod store;
 

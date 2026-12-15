@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="Pipeline w2a : inspect, plan, build, verify">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="300" rx="16" fill="#0f172a"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <!-- Étapes -->
+    <g transform="translate(40,60)">
+      <rect width="240" height="150" rx="12" fill="#111827" stroke="#3b82f6" stroke-width="2"/>
+      <text x="20" y="38" font-size="13" fill="#3b82f6" font-weight="700">1 · INSPECT</text>
+      <text x="20" y="64" font-size="15" fill="#e5e7eb">Détection du langage</text>
+      <text x="20" y="88" font-size="13" fill="#94a3b8">C · C++ · Rust · Go · Python</text>
+      <text x="20" y="110" font-size="13" fill="#94a3b8">API Windows → équivalents</text>
+      <text x="20" y="132" font-size="13" fill="#94a3b8">score de compatibilité</text>
+    </g>
+    <g transform="translate(330,60)">
+      <rect width="240" height="150" rx="12" fill="#111827" stroke="#a855f7" stroke-width="2"/>
+      <text x="20" y="38" font-size="13" fill="#a855f7" font-weight="700">2 · PLAN</text>
+      <text x="20" y="64" font-size="15" fill="#e5e7eb">Choix confirmés</text>
+      <text x="20" y="88" font-size="13" fill="#94a3b8">méthode ndk / runtime</text>
+      <text x="20" y="110" font-size="13" fill="#94a3b8">ABI · permissions · rendu</text>
+      <text x="20" y="132" font-size="13" fill="#94a3b8">lié au SHA-256 des sources</text>
+    </g>
+    <g transform="translate(620,60)">
+      <rect width="240" height="150" rx="12" fill="#111827" stroke="#f59e0b" stroke-width="2"/>
+      <text x="20" y="38" font-size="13" fill="#f59e0b" font-weight="700">3 · BUILD</text>
+      <text x="20" y="64" font-size="15" fill="#e5e7eb">APK sans Gradle</text>
+      <text x="20" y="88" font-size="13" fill="#94a3b8">NDK clang · CPython 3.14</text>
+      <text x="20" y="110" font-size="13" fill="#94a3b8">aapt2 · d8 · zipalign 16 Kio</text>
+      <text x="20" y="132" font-size="13" fill="#94a3b8">apksigner v2/v3</text>
+    </g>
+    <g transform="translate(910,60)">
+      <rect width="250" height="150" rx="12" fill="#111827" stroke="#3ddc84" stroke-width="2"/>
+      <text x="20" y="38" font-size="13" fill="#3ddc84" font-weight="700">4 · VERIFY</text>
+      <text x="20" y="64" font-size="15" fill="#e5e7eb">Preuve d'exécution</text>
+      <text x="20" y="88" font-size="13" fill="#94a3b8">émulateur ou appareil adb</text>
+      <text x="20" y="110" font-size="13" fill="#94a3b8">transcription · captures</text>
+      <text x="20" y="132" font-size="13" fill="#94a3b8">touches pilotées (--keys)</text>
+    </g>
+    <!-- Flèches -->
+    <g stroke="#64748b" stroke-width="2.5" marker-end="url(#a)">
+      <line x1="284" y1="135" x2="324" y2="135"/>
+      <line x1="574" y1="135" x2="614" y2="135"/>
+      <line x1="864" y1="135" x2="904" y2="135"/>
+    </g>
+    <!-- Interfaces -->
+    <text x="600" y="252" text-anchor="middle" font-size="14" fill="#94a3b8">Accessible depuis <tspan fill="#e5e7eb" font-weight="600">CLI</tspan>  ·  <tspan fill="#e5e7eb" font-weight="600">serveur MCP</tspan> (agents IA)  ·  <tspan fill="#e5e7eb" font-weight="600">console web locale</tspan></text>
+    <text x="600" y="276" text-anchor="middle" font-size="12" fill="#64748b">Les sources ne sont jamais modifiées · aucun build sans confirmation · rien n'est publié si les sources changent</text>
+  </g>
+</svg>

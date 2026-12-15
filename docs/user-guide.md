@@ -30,7 +30,32 @@ w2a plan C:\projets\mon-programme --yes
 
 Le plan est enregistré dans `.w2a/plan.json`. Sans `--yes`, le plan reste non confirmé et le build est refusé. Les options de méthode, rendu, ABI, permissions, identifiant d'application et arguments sont sérialisées dans le plan.
 
-Les méthodes natives disponibles sont `ndk` pour C/C++/Rust/Go, `runtime` pour Python/Node et `hybrid` pour une adaptation assistée. En pratique, le builder 0.2.0 prend en charge les builds natifs C/C++/Rust/Go ; Python et Node restent inspectables mais non construisibles par l'adaptateur actuel.
+Les méthodes disponibles sont `ndk` pour C/C++/Rust/Go, `runtime` pour Python (Node : pas encore construisible) et `hybrid` pour une adaptation assistée (analyse, sans APK).
+
+### Méthode runtime (Python)
+
+Pré-requis, une seule fois :
+
+```powershell
+pwsh ./scripts/setup-python-android.ps1
+```
+
+Le script télécharge le paquet officiel « Android embeddable package » de python.org (aarch64 et x86_64), vérifie leurs SHA-256 et l'installe sous `~/.w2a/runtimes/python/<version>`. La variable `W2A_PYTHON_RUNTIME` permet d'utiliser un autre dossier.
+
+Point d'entrée : la cible choisie dans le plan, c'est-à-dire une entrée `[project.scripts]` du `pyproject.toml` (`nom = "paquet.module:fonction"`) ou un script contenant `if __name__ == "__main__":`. La disposition `src/` est prise en charge.
+
+Contenu de l'APK :
+
+- `lib/<abi>/` : lanceur natif, `libpython3.x.so`, OpenSSL et SQLite ;
+- `assets/` : bibliothèque standard (sans `test`, `idlelib`, `tkinter`, `ensurepip`), modules natifs par ABI et sources du projet.
+
+Au premier lancement, ces fichiers sont extraits dans le stockage privé de l'application, ce qui prend quelques secondes. Le dossier courant du programme est `$HOME`, privé et persistant.
+
+Limites :
+
+- pas de dépendances pip : seuls la bibliothèque standard et le code du projet sont disponibles ;
+- ABI 64 bits seulement ;
+- `msvcrt` et `ctypes.windll` ne fonctionnent pas : le code doit les protéger par un test de plateforme.
 
 ## 4. Construire
 

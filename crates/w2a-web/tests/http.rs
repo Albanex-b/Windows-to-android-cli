@@ -99,7 +99,18 @@ fn static_files_and_security_headers() {
     let (code, _, b) = get("/api/health");
     assert_eq!(code, 200);
     let v: Value = serde_json::from_slice(&b).unwrap();
-    assert_eq!(v["tools"].as_array().unwrap().len(), 6);
+    let names: Vec<&str> = v["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 8, "{names:?}");
+    assert!(names.contains(&"w2a_reconstruct_status"));
+    assert!(
+        !names.contains(&"w2a_reconstruct_capture") && !names.contains(&"w2a_reconstruct_compare"),
+        "les outils qui lancent un programme sur l'hôte ne sont pas exposés : {names:?}"
+    );
 }
 
 #[test]

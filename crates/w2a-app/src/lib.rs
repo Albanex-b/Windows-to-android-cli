@@ -9,6 +9,9 @@ pub mod engine;
 pub mod inspect;
 pub mod layout;
 pub mod ports;
+pub mod reconstruct;
+
+pub use reconstruct::{InitOutcome, ReconstructStatus, Reconstructor};
 
 pub use engine::{
     BuildOutcome, BuildRequest, BuildSummary, Engine, EngineOptions, OutputPolicy, VerifyOutcome,

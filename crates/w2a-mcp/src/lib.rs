@@ -16,14 +16,18 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use w2a_core::plan::{Abi, PlanRequest, Signing};
 use w2a_core::{
-    layout, report, BuildRequest, Engine, ErrorPayload, InspectOptions, OutputPolicy, Status,
-    W2aError,
+    layout, report, BuildRequest, Engine, ErrorPayload, InspectOptions, OutputPolicy,
+    Reconstructor, Status, W2aError,
 };
 
 /// Versions du protocole MCP acceptées, de la plus récente à la plus ancienne.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub const SERVER_NAME: &str = "w2a-mcp";
+
+/// Outils qui lancent un programme sur l'ordinateur hôte. Ils exigent
+/// `allow_host_run: true` et ne sont pas exposés par la console web locale.
+pub const HOST_RUN_TOOLS: &[&str] = &["w2a_reconstruct_capture", "w2a_reconstruct_compare"];
 
 // Codes JSON-RPC 2.0.
 const PARSE_ERROR: i64 = -32700;
@@ -33,14 +37,92 @@ const INVALID_PARAMS: i64 = -32602;
 
 pub struct Server {
     engine: Engine,
+    reconstructor: Reconstructor,
     default_timeout_s: u64,
 }
 
 impl Server {
     pub fn new(engine: Engine) -> Self {
+        Self::with_reconstructor(engine, w2a_core::reconstructor())
+    }
+
+    // ─────────────────── Reconstruction (binaire sans source) ───────────────────
+
+    fn tool_reconstruct_status(&mut self, args: &Map<String, Value>) -> ToolResult {
+        let path = req_path(args)?;
+        let st = self
+            .reconstructor
+            .status(&path)
+            .map_err(|e| e.to_payload())?;
+        let status = if st.readiness.ready {
+            "success"
+        } else {
+            "partial"
+        };
+        Ok(json!({ "status": status, "reconstruct": st }))
+    }
+
+    fn tool_reconstruct_init(&mut self, args: &Map<String, Value>) -> ToolResult {
+        let path = req_path(args)?;
+        if opt_bool(args, "confirm")? != Some(true) {
+            return Err(W2aError::ConfirmationRequired(
+                "create a reconstruction workspace (confirm: true)".into(),
+            )
+            .to_payload());
+        }
+        let out = opt_str(args, "out")?.map(PathBuf::from);
+        let force = opt_bool(args, "force")?.unwrap_or(false);
+        let o = self
+            .reconstructor
+            .init(&path, out.as_deref(), force)
+            .map_err(|e| e.to_payload())?;
+        Ok(json!({
+        "status": "success",
+        "workspace": o.workspace,
+        "brief": o.workspace.join(w2a_core::reconstruct::BRIEF_FILE),
+        "manifest": o.manifest,
+           }))
+    }
+
+    fn tool_reconstruct_capture(&mut self, args: &Map<String, Value>) -> ToolResult {
+        let path = req_path(args)?;
+        let name = opt_str(args, "name")?.ok_or_else(|| bad_args("'name' est obligatoire"))?;
+        let case_args = opt_str_list(args, "args")?.unwrap_or_default();
+        let stdin = opt_str(args, "stdin")?.unwrap_or("");
+        let timeout = opt_u64(args, "timeout_s")?.unwrap_or(30);
+        let allow = opt_bool(args, "allow_host_run")?.unwrap_or(false);
+        let case = self
+            .reconstructor
+            .capture(&path, name, &case_args, stdin, timeout, allow)
+            .map_err(|e| e.to_payload())?;
+        Ok(json!({ "status": "success", "case": case }))
+    }
+
+    fn tool_reconstruct_compare(&mut self, args: &Map<String, Value>) -> ToolResult {
+        let path = req_path(args)?;
+        let candidate = opt_str(args, "candidate")?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| bad_args("'candidate' est obligatoire"))?;
+        let timeout = opt_u64(args, "timeout_s")?.unwrap_or(30);
+        let allow = opt_bool(args, "allow_host_run")?.unwrap_or(false);
+        let list = self
+            .reconstructor
+            .compare_candidate(&path, Path::new(candidate), timeout, allow)
+            .map_err(|e| e.to_payload())?;
+        let all_ok = list.iter().all(|c| c.ok);
+        Ok(json!({
+            "status": if all_ok { "success" } else { "failure" },
+                   "identical": list.iter().filter(|c| c.ok).count(),
+            "total": list.len(),
+            "cases": list,
+        }))
+    }
+
+    pub fn with_reconstructor(engine: Engine, reconstructor: Reconstructor) -> Self {
         let default_timeout_s = engine.options.step_timeout_s;
         Server {
             engine,
+            reconstructor,
             default_timeout_s,
         }
     }
@@ -139,6 +221,10 @@ impl Server {
             "w2a_plan_conversion" => self.tool_plan(args),
             "w2a_build_apk" => self.tool_build(args),
             "w2a_get_artifact" => self.tool_get_artifact(args),
+            "w2a_reconstruct_status" => self.tool_reconstruct_status(args),
+            "w2a_reconstruct_init" => self.tool_reconstruct_init(args),
+            "w2a_reconstruct_capture" => self.tool_reconstruct_capture(args),
+            "w2a_reconstruct_compare" => self.tool_reconstruct_compare(args),
             _ => return None,
         };
         Some(match outcome {
@@ -430,6 +516,17 @@ fn opt_bool(
     }
 }
 
+fn opt_u64(args: &Map<String, Value>, key: &str) -> std::result::Result<Option<u64>, ErrorPayload> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .filter(|n| *n >= 1)
+            .map(Some)
+            .ok_or_else(|| bad_args(&format!("'{key}' doit être un entier positif"))),
+    }
+}
+
 fn opt_str_list(
     args: &Map<String, Value>,
     key: &str,
@@ -456,102 +553,164 @@ pub fn tool_definitions() -> Value {
     "description": "Dossier du projet Windows (ou fichier .exe) à traiter."
        });
     json!([
-           {
-        "name": "w2a_inspect",
-        "title": "Inspecter un projet Windows",
-        "description": "Analyse statique (lecture seule des sources) : type de projet, cibles, dépendances, API Windows, score de compatibilité Android et méthode recommandée. Archive le rapport dans <projet>/.w2a/reports/ sauf archive=false.",
-        "inputSchema": {
-            "type": "object",
-     "properties": {
-         "path": path,
-         "type": { "type": "string", "enum": ["c", "cpp", "rust", "go", "python", "node", "pe"], "description": "Impose le type au lieu de le détecter." },
-         "archive": { "type": "boolean", "default": true }
-            },
-            "required": ["path"]
+               {
+            "name": "w2a_inspect",
+            "title": "Inspecter un projet Windows",
+            "description": "Analyse statique (lecture seule des sources) : type de projet, cibles, dépendances, API Windows, score de compatibilité Android et méthode recommandée. Archive le rapport dans <projet>/.w2a/reports/ sauf archive=false.",
+            "inputSchema": {
+                "type": "object",
+         "properties": {
+             "path": path,
+             "type": { "type": "string", "enum": ["c", "cpp", "rust", "go", "python", "node", "pe"], "description": "Impose le type au lieu de le détecter." },
+             "archive": { "type": "boolean", "default": true }
+                },
+                "required": ["path"]
+                   },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
                },
-        "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
-           },
-    {
-        "name": "w2a_get_report",
-        "title": "Lire le dernier rapport",
-               "description": "Renvoie le dernier rapport archivé par w2a_inspect, sans relancer l'analyse.",
-               "inputSchema": {
-     "type": "object",
-            "properties": {
-         "path": path,
-         "format": { "type": "string", "enum": ["json", "markdown"], "default": "json" }
-            },
-            "required": ["path"]
+        {
+            "name": "w2a_get_report",
+            "title": "Lire le dernier rapport",
+                   "description": "Renvoie le dernier rapport archivé par w2a_inspect, sans relancer l'analyse.",
+                   "inputSchema": {
+         "type": "object",
+                "properties": {
+             "path": path,
+             "format": { "type": "string", "enum": ["json", "markdown"], "default": "json" }
+                },
+                "required": ["path"]
+                   },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false }
                },
-        "annotations": { "readOnlyHint": true, "openWorldHint": false }
-           },
-    {
-        "name": "w2a_list_targets",
-        "title": "Lister les cibles",
-        "description": "Liste les exécutables détectés et la méthode de conversion recommandée (lecture seule).",
-        "inputSchema": {
-     "type": "object",
-            "properties": { "path": path },
-     "required": ["path"]
+        {
+            "name": "w2a_list_targets",
+            "title": "Lister les cibles",
+            "description": "Liste les exécutables détectés et la méthode de conversion recommandée (lecture seule).",
+            "inputSchema": {
+         "type": "object",
+                "properties": { "path": path },
+         "required": ["path"]
+            },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false }
+               },
+        {
+            "name": "w2a_plan_conversion",
+            "title": "Préparer un plan de conversion",
+            "description": "Construit et enregistre (<projet>/.w2a/plan.json) le plan : méthode, rendu, ABI, permissions, signature, arguments. Le plan est lié à l'empreinte actuelle des sources. Ne construit rien.",
+            "inputSchema": {
+                "type": "object",
+         "properties": {
+             "path": path,
+             "method": { "type": "string", "enum": ["ndk", "runtime", "hybrid"] },
+             "rendering": { "type": "string", "enum": ["raw", "ansi", "tui", "gui"] },
+             "target": { "type": "string", "description": "Nom d'une cible renvoyée par w2a_list_targets." },
+             "abis": { "type": "array", "items": { "type": "string", "enum": ["arm64-v8a", "x86_64", "armeabi-v7a", "x86"] } },
+             "permissions": { "type": "array", "items": { "type": "string" }, "description": "Liste fermée (INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, VIBRATE, POST_NOTIFICATIONS)." },
+             "signing": { "type": "string", "enum": ["debug", "release"] },
+             "app_id": { "type": "string" },
+             "label": { "type": "string" },
+             "version_name": { "type": "string" },
+             "version_code": { "type": "integer", "minimum": 1 },
+             "args": { "type": "array", "items": { "type": "string" } },
+             "confirm": { "type": "boolean", "default": false },
+             "save": { "type": "boolean", "default": true }
+         },
+                "required": ["path"]
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+               },
+               {
+            "name": "w2a_build_apk",
+            "title": "Construire l'APK",
+            "description": "Construit l'APK à partir du plan enregistré. Exige confirm=true, à ne passer qu'après accord explicite de l'utilisateur sur le plan. Refuse un plan périmé (sources modifiées). La sortie reste sous la racine du projet. Les sources ne sont jamais modifiées.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+             "path": path,
+             "confirm": { "type": "boolean", "description": "Doit valoir true." },
+             "output": { "type": "string", "description": "Chemin de l'APK, relatif à la racine du projet (défaut : .w2a/out/)." },
+             "overwrite": { "type": "boolean", "default": false },
+             "timeout_s": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "Délai maximal par étape." }
+         },
+         "required": ["path", "confirm"]
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+               },
+               {
+            "name": "w2a_get_artifact",
+            "title": "Récupérer un build",
+            "description": "Renvoie le rapport d'un build (le plus récent par défaut) : chemin et SHA-256 de l'APK, signature, étapes, journaux, rapport de vérification s'il existe.",
+            "inputSchema": {
+         "type": "object",
+                "properties": {
+             "path": path,
+             "build_id": { "type": "string" }
+                },
+                "required": ["path"]
+                   },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false }
+               }
+        ,
+        {
+            "name": "w2a_reconstruct_status",
+     "title": "REA et reconstruction : état",
+            "description": "Programme Windows SANS code source : indique si REA (reverse-engineer-anything) et un moteur natif (Ghidra+Java, IDA, Kuna) sont installés, et l'état de l'espace de reconstruction (cas de référence capturés, --keys de vérification). path = binaire .exe ou espace <nom>.w2a-src.",
+            "inputSchema": {
+         "type": "object",
+         "properties": { "path": path },
+         "required": ["path"]
+            },
+     "annotations": { "readOnlyHint": true, "openWorldHint": false }
         },
-        "annotations": { "readOnlyHint": true, "openWorldHint": false }
-           },
-    {
-        "name": "w2a_plan_conversion",
-        "title": "Préparer un plan de conversion",
-        "description": "Construit et enregistre (<projet>/.w2a/plan.json) le plan : méthode, rendu, ABI, permissions, signature, arguments. Le plan est lié à l'empreinte actuelle des sources. Ne construit rien.",
-        "inputSchema": {
-            "type": "object",
-     "properties": {
-         "path": path,
-         "method": { "type": "string", "enum": ["ndk", "runtime", "hybrid"] },
-         "rendering": { "type": "string", "enum": ["raw", "ansi", "tui", "gui"] },
-         "target": { "type": "string", "description": "Nom d'une cible renvoyée par w2a_list_targets." },
-         "abis": { "type": "array", "items": { "type": "string", "enum": ["arm64-v8a", "x86_64", "armeabi-v7a", "x86"] } },
-         "permissions": { "type": "array", "items": { "type": "string" }, "description": "Liste fermée (INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, VIBRATE, POST_NOTIFICATIONS)." },
-         "signing": { "type": "string", "enum": ["debug", "release"] },
-         "app_id": { "type": "string" },
-         "label": { "type": "string" },
-         "version_name": { "type": "string" },
-         "version_code": { "type": "integer", "minimum": 1 },
-         "args": { "type": "array", "items": { "type": "string" } },
-         "confirm": { "type": "boolean", "default": false },
-         "save": { "type": "boolean", "default": true }
+        {
+            "name": "w2a_reconstruct_init",
+            "title": "Créer un espace de reconstruction",
+            "description": "Crée <nom>.w2a-src à côté du binaire (ou dans 'out') : manifeste (SHA-256 du binaire), consignes RECONSTRUCTION.md pour l'agent, dossier src/ vide. Le binaire n'est ni modifié ni copié. Refuse les binaires GUI.",
+            "inputSchema": {
+         "type": "object",
+         "properties": {
+             "path": { "type": "string", "description": "Binaire Windows console (.exe)." },
+             "out": { "type": "string", "description": "Dossier de l'espace (défaut : <nom>.w2a-src à côté du binaire)." },
+             "confirm": { "type": "boolean", "description": "Doit valoir true." },
+      "force": { "type": "boolean", "default": false, "description": "Réinitialise un espace existant (cas perdus)." }
+         },
+         "required": ["path", "confirm"]
      },
-            "required": ["path"]
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
         },
-        "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
-           },
-           {
-        "name": "w2a_build_apk",
-        "title": "Construire l'APK",
-        "description": "Construit l'APK à partir du plan enregistré. Exige confirm=true, à ne passer qu'après accord explicite de l'utilisateur sur le plan. Refuse un plan périmé (sources modifiées). La sortie reste sous la racine du projet. Les sources ne sont jamais modifiées.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-         "path": path,
-         "confirm": { "type": "boolean", "description": "Doit valoir true." },
-         "output": { "type": "string", "description": "Chemin de l'APK, relatif à la racine du projet (défaut : .w2a/out/)." },
-         "overwrite": { "type": "boolean", "default": false },
-         "timeout_s": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "Délai maximal par étape." }
-     },
-     "required": ["path", "confirm"]
-        },
-        "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
-           },
-           {
-        "name": "w2a_get_artifact",
-        "title": "Récupérer un build",
-        "description": "Renvoie le rapport d'un build (le plus récent par défaut) : chemin et SHA-256 de l'APK, signature, étapes, journaux, rapport de vérification s'il existe.",
-        "inputSchema": {
-     "type": "object",
-            "properties": {
-         "path": path,
-         "build_id": { "type": "string" }
+        {
+     "name": "w2a_reconstruct_capture",
+     "title": "Capturer un cas de référence",
+            "description": "LANCE LE BINAIRE D'ORIGINE SUR L'ORDINATEUR (aucun bac à sable) avec les arguments et l'entrée donnés, et enregistre sa sortie comme cas de référence. Exige allow_host_run=true ; seulement pour un binaire de confiance. Vérifie d'abord que le SHA-256 du binaire n'a pas changé.",
+            "inputSchema": {
+         "type": "object",
+         "properties": {
+      "path": { "type": "string", "description": "Espace de reconstruction." },
+             "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$" },
+      "args": { "type": "array", "items": { "type": "string" } },
+             "stdin": { "type": "string" },
+             "timeout_s": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 30 },
+      "allow_host_run": { "type": "boolean", "description": "Doit valoir true." }
+         },
+         "required": ["path", "name", "allow_host_run"]
             },
-            "required": ["path"]
-               },
-        "annotations": { "readOnlyHint": true, "openWorldHint": false }
-           }
-       ])
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true }
+        },
+        {
+            "name": "w2a_reconstruct_compare",
+            "title": "Comparer le programme reconstruit",
+     "description": "LANCE LE PROGRAMME RECONSTRUIT (compilé pour Windows depuis src/) sur chaque cas de référence et compare sortie standard et code de sortie. status=success seulement si tous les cas sont identiques. Exige allow_host_run=true.",
+            "inputSchema": {
+         "type": "object",
+         "properties": {
+      "path": { "type": "string", "description": "Espace de reconstruction." },
+             "candidate": { "type": "string", "description": "Exécutable reconstruit pour l'hôte." },
+      "timeout_s": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 30 },
+      "allow_host_run": { "type": "boolean", "description": "Doit valoir true." }
+         },
+         "required": ["path", "candidate", "allow_host_run"]
+            },
+     "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
+        }
+    ])
 }

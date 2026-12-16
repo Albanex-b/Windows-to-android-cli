@@ -506,7 +506,8 @@ fn check_method_buildable(plan: &ConversionPlan) -> Result<()> {
  Method::Hybrid => Err(W2aError::Unsupported {
      what: "hybrid build".into(),
      reason: "La méthode hybrid produit une analyse et un plan de réécriture assistée, pas d'APK : \
-       réécrivez la logique (voir docs/exe-migration.md), puis reconstruisez avec la méthode ndk."
+       sans code source, utilisez `w2a reconstruct init <exe>` (REA + tests différentiels, voir \
+       docs/migration-exe.md), puis construisez l'espace reconstruit avec la méthode ndk."
   .into(),
  }),
     }

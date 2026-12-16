@@ -78,7 +78,7 @@ $ w2a verify ../f-ck_data_brokers --keys "WAIT:6000,SHOT,0,ENTER,WAIT:800,y,ENTE
 | Rust | `ndk` | binaire `cargo build --target *-linux-android` |
 | Go | `ndk` | binaire `GOOS=android` (cgo + NDK) |
 | Python | `runtime` | CPython 3.14 officiel pour Android, bibliothèque standard et votre code |
-| `.exe` sans sources | `hybrid` | analyse seulement (voir [docs/migration-exe.md](docs/migration-exe.md)) |
+| `.exe` console sans sources | `w2a reconstruct` → `ndk` | reconstruction assistée par REA + tests différentiels (voir [docs/migration-exe.md](docs/migration-exe.md)) |
 
 Chaque APK embarque un **terminal Android natif** (PTY, couleurs 24 bits, rangée de touches ESC/TAB/CTRL/flèches). Elle est construite pour `arm64-v8a` (téléphones) et `x86_64` (émulateur), signée en v2/v3 et alignée sur 16 Kio (exigence d'Android 15+).
 
@@ -140,7 +140,7 @@ Il existe aussi une console web locale : `w2a ui --port 7878`. Elle écoute en l
 | [Guide utilisateur](docs/user-guide.md) | parcours complet, méthode runtime Python, dépannage |
 | [Architecture](docs/architecture.md) | Clean Architecture, ports et adaptateurs, 8 crates |
 | [MCP et web](docs/mcp-web.md) | serveur MCP stdio, console web, sécurité |
-| [Exécutables PE](docs/migration-exe.md) | limites pour les `.exe` sans sources |
+| [Exécutables PE](docs/migration-exe.md) | porter un `.exe` sans sources : REA, cas de référence, comparaison |
 | [Développement](docs/development.md) | commandes, contrôles, contribution |
 
 ## Licence

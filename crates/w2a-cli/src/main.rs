@@ -11,6 +11,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use w2a_core::plan::{Abi, ConversionPlan, PlanRequest, Signing};
+use w2a_core::reconstruct::{CaseComparison, ReaReadiness};
 use w2a_core::*;
 
 #[derive(Parser)]
@@ -40,6 +41,9 @@ enum Command {
     Builds(PathArg),
     /// Vérifie la chaîne d'outils Android (SDK, NDK, JDK, adb).
     Doctor,
+    /// Porte un programme console Windows sans code source : REA + tests différentiels.
+    #[command(subcommand)]
+    Reconstruct(ReconstructCmd),
     /// Ouvre la console web locale (http://127.0.0.1:<port>).
     #[cfg(feature = "web")]
     Ui {
@@ -177,8 +181,82 @@ struct VerifyArgs {
     keys: Vec<String>,
     #[arg(long, default_value_t = 90)]
     timeout: u64,
+    /// Compare la sortie à ce cas de référence (`path` = espace de reconstruction).
+    #[arg(long)]
+    reference_case: Option<String>,
     #[arg(long, value_enum, default_value_t = Format::Markdown)]
     format: Format,
+}
+
+#[derive(Subcommand)]
+enum ReconstructCmd {
+    /// REA est-il installé ? État de l'espace de travail (binaire ou espace).
+    Status {
+        /// Binaire .exe ou espace de travail (facultatif).
+        path: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t = Format::Markdown)]
+        format: Format,
+    },
+    /// Crée l'espace de travail (<nom>.w2a-src) : manifeste, consignes, src/.
+    Init {
+        /// Binaire Windows console (.exe) dont on n'a pas le code source.
+        exe: PathBuf,
+        /// Dossier de l'espace (défaut : à côté du binaire).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Réinitialise un espace existant (les cas capturés sont perdus).
+        #[arg(long)]
+        force: bool,
+        #[arg(long, value_enum, default_value_t = Format::Markdown)]
+        format: Format,
+    },
+    /// Lance le binaire d'origine sur ce PC et enregistre sa sortie (cas de référence).
+    Capture {
+        workspace: PathBuf,
+        /// Nom du cas : A-Z a-z 0-9 _ - (remplace un cas de même nom).
+        #[arg(long)]
+        name: String,
+        /// Argument passé au programme (répétable).
+        #[arg(long = "arg", allow_hyphen_values = true)]
+        args: Vec<String>,
+        /// Entrée standard (texte ; `\n` pour un retour à la ligne).
+        #[arg(long, conflicts_with = "stdin_file")]
+        stdin: Option<String>,
+        /// Entrée standard lue dans un fichier.
+        #[arg(long)]
+        stdin_file: Option<PathBuf>,
+        #[arg(long, default_value_t = 30)]
+        timeout: u64,
+        /// Autorise l'exécution du binaire sur ce PC (aucun bac à sable).
+        #[arg(long)]
+        allow_host_run: bool,
+        #[arg(long, value_enum, default_value_t = Format::Markdown)]
+        format: Format,
+    },
+    /// Lance le programme reconstruit (compilé pour Windows) sur chaque cas et compare.
+    Compare {
+        workspace: PathBuf,
+        /// Exécutable reconstruit pour l'hôte.
+        #[arg(long)]
+        candidate: PathBuf,
+        #[arg(long, default_value_t = 30)]
+        timeout: u64,
+        #[arg(long)]
+        allow_host_run: bool,
+        #[arg(long, value_enum, default_value_t = Format::Markdown)]
+        format: Format,
+    },
+}
+
+impl ReconstructCmd {
+    fn format(&self) -> Format {
+        match self {
+            ReconstructCmd::Status { format, .. }
+            | ReconstructCmd::Init { format, .. }
+            | ReconstructCmd::Capture { format, .. }
+            | ReconstructCmd::Compare { format, .. } => *format,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -190,6 +268,7 @@ fn main() -> ExitCode {
         Command::Verify(a) => a.format == Format::Json,
         Command::Builds(a) => a.format == Format::Json,
         Command::Doctor => false,
+        Command::Reconstruct(c) => c.format() == Format::Json,
         #[cfg(feature = "web")]
         Command::Ui { .. } => false,
     };
@@ -200,6 +279,7 @@ fn main() -> ExitCode {
         Command::Verify(a) => run_verify(a),
         Command::Builds(a) => run_builds(a),
         Command::Doctor => run_doctor(),
+        Command::Reconstruct(c) => run_reconstruct(c),
         #[cfg(feature = "web")]
         Command::Ui { port } => run_ui(port),
     };
@@ -447,9 +527,202 @@ fn run_verify(a: VerifyArgs) -> Result<()> {
             }
         }
     }
-    match out.error {
-        Some(e) => Err(e),
-        None => Ok(()),
+    if let Some(e) = out.error {
+        return Err(e);
+    }
+    if let Some(case) = &a.reference_case {
+        let cmp = reconstructor().compare_transcript(
+            &a.path,
+            case,
+            &out.report.transcript,
+            out.report.exit_code,
+        )?;
+        match a.format {
+            Format::Json => println!("{}", to_json(&cmp)?),
+            Format::Markdown => print_comparisons(std::slice::from_ref(&cmp)),
+        }
+        if !cmp.ok {
+            return Err(W2aError::OutputMismatch {
+                expected: format!("sortie du cas de référence « {case} »"),
+            });
+        }
+    }
+    Ok(())
+}
+
+// ───────────────────────────── reconstruct ─────────────────────────────
+
+fn read_stdin_arg(text: Option<String>, file: Option<PathBuf>) -> Result<String> {
+    match (text, file) {
+        (Some(t), _) => Ok(t.replace("\\n", "\n")),
+        (None, Some(f)) => std::fs::read_to_string(&f).map_err(|e| W2aError::io(&f, e)),
+        (None, None) => Ok(String::new()),
+    }
+}
+
+fn print_readiness(r: &ReaReadiness) {
+    println!("## REA : {}\n", if r.ready { "prêt" } else { "incomplet" });
+    for t in &r.tools {
+        println!(
+            "- {} {} {}",
+            if t.found { "✔" } else { "✗" },
+            t.kind.label(),
+            t.location.as_deref().unwrap_or("")
+        );
+    }
+    if !r.engines.is_empty() {
+        println!("- Moteurs utilisables : {}", r.engines.join(", "));
+    }
+    for m in &r.missing {
+        println!("- Manque : {m}");
+    }
+    for n in &r.notes {
+        println!("- Note : {n}");
+    }
+}
+
+fn print_comparisons(list: &[CaseComparison]) {
+    let ok = list.iter().filter(|c| c.ok).count();
+    println!("\n## Comparaison : {ok}/{} cas identiques\n", list.len());
+    for c in list {
+        let mark = if c.ok { "✔" } else { "✗" };
+        print!("- {mark} `{}`", c.name);
+        if !c.exit_ok {
+            print!(
+                " — code de sortie {:?} au lieu de {:?}",
+                c.exit_actual, c.exit_expected
+            );
+        }
+        if let Some(m) = &c.first_mismatch {
+            print!(
+                " — ligne {} : attendu « {} », obtenu « {} »",
+                m.line,
+                m.expected,
+                m.actual.as_deref().unwrap_or("<absente>")
+            );
+        }
+        println!();
+    }
+}
+
+fn run_reconstruct(cmd: ReconstructCmd) -> Result<()> {
+    let rc = reconstructor();
+    match cmd {
+        ReconstructCmd::Status { path, format } => {
+            let st = match &path {
+                Some(p) => rc.status(p)?,
+                None => ReconstructStatus {
+                    readiness: rc.readiness(),
+                    workspace: None,
+                    manifest: None,
+                    verify_keys: Vec::new(),
+                },
+            };
+            if format == Format::Json {
+                println!("{}", to_json(&st)?);
+                return Ok(());
+            }
+            print_readiness(&st.readiness);
+            match (&st.workspace, &st.manifest) {
+                (Some(ws), Some(m)) => {
+                    println!("\n## Espace : {}\n", ws.display());
+                    println!(
+                        "- Binaire : {} (SHA-256 {})",
+                        m.original.path, m.original.sha256
+                    );
+                    println!("- Cas capturés : {}", m.cases.len());
+                    for (name, keys) in &st.verify_keys {
+                        match keys {
+                            Some(k) => println!(
+           "  - `{name}` : w2a verify \"{}\" --reference-case {name} --keys {}",
+    ws.display(),
+    k.join(",")
+       ),
+                            None => println!(
+    "  - `{name}` : entrée non rejouable par --keys (caractères spéciaux)"
+       ),
+                        }
+                    }
+                }
+                _ if path.is_some() => {
+                    println!(
+                        "\nAucun espace de reconstruction : w2a reconstruct init <binaire.exe>"
+                    )
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        ReconstructCmd::Init {
+            exe,
+            out,
+            force,
+            format,
+        } => {
+            let o = rc.init(&exe, out.as_deref(), force)?;
+            if format == Format::Json {
+                println!("{}", to_json(&o)?);
+                return Ok(());
+            }
+            println!("Espace de reconstruction : {}", o.workspace.display());
+            println!(
+                "- Binaire : {} ({} octets, SHA-256 {})",
+                o.manifest.original.file_name, o.manifest.original.size, o.manifest.original.sha256
+            );
+            println!(
+                "- Consignes : {}",
+                o.workspace.join(reconstruct::BRIEF_FILE).display()
+            );
+            print_readiness(&o.manifest.readiness);
+            Ok(())
+        }
+        ReconstructCmd::Capture {
+            workspace,
+            name,
+            args,
+            stdin,
+            stdin_file,
+            timeout,
+            allow_host_run,
+            format,
+        } => {
+            let input = read_stdin_arg(stdin, stdin_file)?;
+            let case = rc.capture(&workspace, &name, &args, &input, timeout, allow_host_run)?;
+            if format == Format::Json {
+                println!("{}", to_json(&case)?);
+                return Ok(());
+            }
+            let lines = reconstruct::normalize_lines(&case.stdout);
+            println!(
+                "Cas « {} » capturé : code {:?}, {} ligne(s) de sortie\n",
+                case.name,
+                case.exit_code,
+                lines.len()
+            );
+            for l in lines {
+                println!("    {l}");
+            }
+            Ok(())
+        }
+        ReconstructCmd::Compare {
+            workspace,
+            candidate,
+            timeout,
+            allow_host_run,
+            format,
+        } => {
+            let list = rc.compare_candidate(&workspace, &candidate, timeout, allow_host_run)?;
+            match format {
+                Format::Json => println!("{}", to_json(&list)?),
+                Format::Markdown => print_comparisons(&list),
+            }
+            match list.iter().find(|c| !c.ok) {
+                Some(c) => Err(W2aError::OutputMismatch {
+                    expected: format!("sortie du cas de référence « {} »", c.name),
+                }),
+                None => Ok(()),
+            }
+        }
     }
 }
 

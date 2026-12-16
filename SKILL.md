@@ -18,7 +18,7 @@ Convertir prudemment un programme Windows en APK Android autonome, avec preuves 
 | Go | `ndk` | Go dans le PATH |
 | Python (`pyproject.toml` `[project.scripts]` ou script `if __name__ == "__main__"`) | `runtime` | `pwsh ./scripts/setup-python-android.ps1` (CPython officiel 3.14 pour Android) |
 | Node | — | non construisible (inspection seulement) |
-| `.exe` PE | `hybrid` | analyse seulement, pas d'APK |
+| `.exe` PE console **sans source** | reconstruction (`w2a reconstruct`) puis `ndk` | REA (skill reverse-engineer-anything) + Ghidra/IDA/Kuna ; un compilateur C hôte pour `compare` |
 
 Python : bibliothèque standard uniquement (+ code pur Python du projet). Les dépendances pip ne sont **pas** installées dans l'APK ; les modules Windows (`msvcrt`, `ctypes.windll`) ne marchent que si le code les protège par un test de plateforme. ABI possibles : `arm64-v8a`, `x86_64`.
 
@@ -30,9 +30,24 @@ Python : bibliothèque standard uniquement (+ code pur Python du projet). Les d�
 4. `w2a build <path>` ;
 5. `w2a verify <path> --expect <texte>` ou `--keys <liste>` (émulateur démarré, `adb devices` en `device`).
 
-Via MCP (`w2a-mcp`, JSON-RPC stdio) : `w2a_inspect` → `w2a_plan_conversion` (`confirm: true`, `force: true` pour remplacer un plan) → `w2a_build_apk` (`confirm: true`, `overwrite: true`) → `w2a_get_artifact`. Le paramètre s'appelle `confirm`, pas `confirmed`. `verify` n'existe qu'en CLI.
+Via MCP (`w2a-mcp`, JSON-RPC stdio) : `w2a_inspect` → `w2a_plan_conversion` (`confirm: true`, `force: true` pour remplacer un plan) → `w2a_build_apk` (`confirm: true`, `overwrite: true`) → `w2a_get_artifact`. Binaire sans source : `w2a_reconstruct_status`, `w2a_reconstruct_init`, `w2a_reconstruct_capture` et `w2a_reconstruct_compare` (ces deux derniers exigent `allow_host_run: true` et ne sont pas exposés par la console web). Le paramètre s'appelle `confirm`, pas `confirmed`. `verify` n'existe qu'en CLI.
 
 Ne pas sauter l'inspection. Ne pas lancer le build sans confirmation de l'utilisateur. Après toute modification des sources, recréer le plan.
+
+## Binaire sans code source (REA)
+
+Un `.exe` ne tourne pas sur Android. On le **reconstruit** en C portable, puis on prouve l'équivalence par tests différentiels. « Mêmes fonctionnalités » = mêmes sorties sur les cas capturés : chaque fonctionnalité doit avoir au moins un cas.
+
+1. `w2a reconstruct status <exe>` (MCP `w2a_reconstruct_status`). Si REA est prêt **et** que ses outils sont présents dans la session, suivre le skill `reverse-engineer-anything`. Sinon : signaler ce qui manque (champ `missing`), proposer `rea doctor` / `rea setup --dry-run`, ne rien installer sans accord.
+2. Vérifier le cadre légal avec l'utilisateur : droits sur le logiciel ou licence/loi qui l'autorise (UE : directive 2009/24/CE, art. 5-6). Ne jamais contourner une protection ou une licence. Refuser les binaires GUI (hors étape 1).
+3. `w2a reconstruct init <exe>` (MCP `w2a_reconstruct_init`, `confirm: true`) → `<nom>.w2a-src/` avec `RECONSTRUCTION.md`, manifeste et `src/`. Le binaire n'est ni modifié ni copié.
+4. Cas de référence : `w2a reconstruct capture <ws> --name <cas> [--arg …] [--stdin …] --allow-host-run`. Cela **lance le binaire sur le PC, sans bac à sable** : demander l'accord de l'utilisateur, seulement pour un binaire de confiance. Couvrir chaque option et chaque erreur.
+5. REA : `open_binary`, `binary_overview`, imports/chaînes, `analyze_function` + pseudocode depuis le point d'entrée. Consigner les Evidence IDs dans `EVIDENCE.md` ; séparer observé / inféré / inconnu. Fermer avec `close_binary`.
+6. Écrire `src/*.c` (C11 + POSIX, sans `windows.h`). Ne rien inventer : une fonction non comprise reste signalée.
+7. Compiler pour l'hôte (clang/gcc, ou `cl` dans un Developer PowerShell) et `w2a reconstruct compare <ws> --candidate candidate.exe --allow-host-run` jusqu'à **tous les cas identiques**.
+8. `w2a inspect <ws>` → `plan --yes` → `build` → `w2a verify <ws> --reference-case <cas> --keys …` (les `--keys` sont proposés par `status`). Limite : un programme qui lit l'entrée jusqu'à EOF ne peut pas être rejoué par `--keys`.
+
+Rapporter : cas couverts, résultat de `compare` et de `verify` par cas, Evidence IDs, inconnues restantes.
 
 ## Règles de sécurité
 

@@ -90,6 +90,32 @@ pub trait DeviceRunner: Send + Sync {
     ) -> Result<DeviceRun>;
 }
 
+/// Détection (lecture seule) des outils de rétro-ingénierie installés : REA et ses moteurs.
+pub trait ReverseTools: Send + Sync {
+    fn probe(&self) -> Vec<w2a_domain::reconstruct::RevTool>;
+}
+
+/// Sortie d'un programme lancé sur l'ordinateur hôte.
+pub struct HostRun {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: Option<i32>,
+}
+
+/// Lance un programme **sur l'hôte** (binaire Windows d'origine ou programme
+/// reconstruit) pour les tests différentiels. Ce n'est pas un bac à sable : les cas
+/// d'usage n'y font appel qu'après un accord explicite (`allow_host_run`).
+pub trait HostRunner: Send + Sync {
+    fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        stdin: &str,
+        cwd: &Path,
+        timeout_s: u64,
+    ) -> Result<HostRun>;
+}
+
 pub trait ApkBuilder: Send + Sync {
     /// Vérifie la présence de la chaîne d'outils sans rien construire.
     fn check_toolchain(&self, plan: &ConversionPlan) -> Result<Vec<String>>;

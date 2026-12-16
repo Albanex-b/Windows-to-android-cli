@@ -184,7 +184,7 @@ pub fn inspect(tree: &dyn SourceTree, opts: &InspectOptions) -> Result<Inspectio
     }
     if primary == ProjectKind::PeBinary {
         limits.push(
-     "Binaire PE : seule la signature est vérifiée pour l'instant ; l'analyse des imports arrive en phase 2."
+     "Binaire PE : seule la signature est vérifiée ici. Pour le porter sans code source : `w2a reconstruct status` puis `w2a reconstruct init` (REA + tests différentiels)."
   .into(),
  );
     }

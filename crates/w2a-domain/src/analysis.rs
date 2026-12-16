@@ -133,10 +133,10 @@ pub fn recommend(
         }
         Method::Hybrid => {
             steps.push(
-                "Analyser en profondeur (imports, chaînes, flux) pour extraire la logique métier."
+                "Sans code source : `w2a reconstruct init`, puis capturer des cas de référence sur le binaire d'origine."
                     .into(),
             );
-            steps.push("Générer un équivalent natif assisté par IA, à relire et valider fonction par fonction.".into());
+            steps.push("Décompiler avec REA (Ghidra, IDA ou Kuna), reconstruire en C portable et valider par `w2a reconstruct compare` jusqu'à zéro écart.".into());
         }
     }
     steps.push(format!("Générer l'application Android (terminal, rendu {}), la signer et la vérifier sur émulateur.", rendering.as_str()));

@@ -27,6 +27,18 @@ pub fn engine() -> Engine {
     .with_device(Arc::new(w2a_infra::device::AdbDevice))
 }
 
+/// Reconstruction d'un binaire sans source : REA détecté sur l'hôte, stockage disque,
+/// exécution locale (soumise à `allow_host_run`).
+pub fn reconstructor() -> w2a_app::Reconstructor {
+    w2a_app::Reconstructor::new(
+        Arc::new(w2a_infra::FsStore),
+        Arc::new(w2a_infra::revtools::LocalReverseTools),
+        Arc::new(w2a_infra::revtools::LocalHostRunner),
+    )
+}
+
+pub use w2a_app::{InitOutcome, ReconstructStatus, Reconstructor};
+
 /// Inspection en lecture seule (aucune écriture), raccourci pour les tests et scripts.
 pub fn inspect(path: &Path, opts: &InspectOptions) -> Result<InspectionReport> {
     Ok(engine().inspect(path, opts)?.report)

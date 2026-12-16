@@ -133,7 +133,11 @@ fn handshake_and_tool_list() {
             "w2a_list_targets",
             "w2a_plan_conversion",
             "w2a_build_apk",
-            "w2a_get_artifact"
+            "w2a_get_artifact",
+            "w2a_reconstruct_status",
+            "w2a_reconstruct_init",
+            "w2a_reconstruct_capture",
+            "w2a_reconstruct_compare"
         ]
     );
     for t in list["result"]["tools"].as_array().unwrap() {

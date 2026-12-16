@@ -139,7 +139,15 @@ impl App {
             ("GET", "/api/health") => {
                 let tools: Vec<Value> = w2a_mcp::tool_definitions()
                     .as_array()
-                    .map(|a| a.iter().map(|t| t["name"].clone()).collect())
+                    .map(|a| {
+                        a.iter()
+                            .map(|t| t["name"].clone())
+                            .filter(|n| {
+                                !n.as_str()
+                                    .is_some_and(|n| w2a_mcp::HOST_RUN_TOOLS.contains(&n))
+                            })
+                            .collect()
+                    })
                     .unwrap_or_default();
                 send_json(
                     &mut stream,
@@ -223,6 +231,18 @@ impl App {
                 }
             }
         };
+        if w2a_mcp::HOST_RUN_TOOLS.contains(&name) {
+            // Une page web ne doit jamais pouvoir lancer un programme sur l'hôte.
+            return send_json(
+                stream,
+                403,
+                &error_json(
+                    "FORBIDDEN",
+                    "Cet outil lance un programme sur l'ordinateur : utilisez la CLI \
+       (w2a reconstruct) ou le serveur MCP, avec un accord explicite.",
+                ),
+            );
+        }
         let result = {
             let mut tools = self.tools.lock().unwrap_or_else(|p| p.into_inner());
             tools.call_tool(name, &args)

@@ -35,8 +35,7 @@
 { "name": "Checkout (SHA-256 repository)", "shell": "bash", "run": "git init --object-format=sha256 . && git remote add origin \"https://github.com/${GITHUB_REPOSITORY}.git\" && git fetch --depth 1 origin \"${GITHUB_REF}\" && git checkout --force FETCH_HEAD" },
 { "uses": "dtolnay/rust-toolchain@stable", "with": { "targets": "aarch64-linux-android,x86_64-linux-android" } },
 { "uses": "Swatinem/rust-cache@v2" },
-{ "uses": "android-actions/setup-android@v3" },
-{ "name": "Install Android packages", "run": "sdkmanager \"platform-tools\" \"platforms;android-36\" \"build-tools;36.1.0\" \"ndk;28.2.13676358\"" },
+{ "name": "Install Android packages (preinstalled SDK)", "shell": "bash", "run": "set -euo pipefail\nSDKM=\"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager\"\ntest -x \"$SDKM\" || { echo \"sdkmanager introuvable dans $ANDROID_HOME\"; ls -la \"$ANDROID_HOME\" \"$ANDROID_HOME/cmdline-tools\" || true; exit 1; }\nyes | \"$SDKM\" --licenses > /dev/null || true\n\"$SDKM\" --install \"platform-tools\" \"platforms;android-36\" \"build-tools;36.1.0\" \"ndk;28.2.13676358\"\necho \"ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358\" >> \"$GITHUB_ENV\"" },
 { "name": "Android toolchain smoke check", "shell": "bash", "run": "test -x \"$ANDROID_HOME/platform-tools/adb\" && test -x \"$ANDROID_HOME/build-tools/36.1.0/aapt2\" && test -d \"$ANDROID_HOME/ndk/28.2.13676358\"" },
 { "name": "Build workspace", "run": "cargo build --workspace" }
 ]

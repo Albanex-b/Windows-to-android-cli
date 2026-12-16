@@ -17,7 +17,7 @@
   <a href="https://github.com/Albanex-b/Windows-to-android-cli/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Albanex-b/Windows-to-android-cli/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Versão" src="https://img.shields.io/badge/versão-0.2.0-3ddc84">
   <img alt="Licença" src="https://img.shields.io/badge/licença-MIT%20%7C%20Apache--2.0-blue">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.82%2B-orange?logo=rust">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-1.85%2B-orange?logo=rust">
   <img alt="Android" src="https://img.shields.io/badge/Android-API%2024--36-3DDC84?logo=android&logoColor=white">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-6%20ferramentas-8A2BE2">
 </p>

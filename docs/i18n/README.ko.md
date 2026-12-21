@@ -41,7 +41,7 @@
   <img src="../assets/demo-python-hello.png" alt="Android에서 실행한 python-hello" width="260">
 </p>
 
-실제 Python 프로젝트 [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers)(파일 81개, 대화형 메뉴)를 APK로 변환하고 Android 14 에뮬레이터에서 검증했습니다.
+실제 Python 프로젝트 [f-ck_data_brokers](https://databrokers.dev/)([GitHub](https://github.com/gary23w/f-ck_data_brokers))(파일 81개, 대화형 메뉴)를 APK로 변환하고 Android 14 에뮬레이터에서 검증했습니다.
 
 ## 작동 방식
 

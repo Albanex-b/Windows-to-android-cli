@@ -43,7 +43,7 @@
   <img src="../assets/demo-python-hello.png" alt="python-hello على Android" width="260">
 </p>
 
-مشروع Python حقيقي هو [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (81 ملفًا، قائمة تفاعلية)، حُوِّل إلى APK وتم التحقق منه على محاكي Android 14.
+مشروع Python حقيقي هو [f-ck_data_brokers](https://databrokers.dev/) ([GitHub](https://github.com/gary23w/f-ck_data_brokers)) (81 ملفًا، قائمة تفاعلية)، حُوِّل إلى APK وتم التحقق منه على محاكي Android 14.
 
 ## طريقة العمل
 

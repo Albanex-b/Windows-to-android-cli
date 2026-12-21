@@ -41,7 +41,7 @@
   <img src="../assets/demo-python-hello.png" alt="Android पर python-hello" width="260">
 </p>
 
-असली Python प्रोजेक्ट [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (81 फ़ाइलें, इंटरैक्टिव मेनू) को APK में बदला गया और Android 14 एमुलेटर पर सत्यापित किया गया।
+असली Python प्रोजेक्ट [f-ck_data_brokers](https://databrokers.dev/) ([GitHub](https://github.com/gary23w/f-ck_data_brokers)) (81 फ़ाइलें, इंटरैक्टिव मेनू) को APK में बदला गया और Android 14 एमुलेटर पर सत्यापित किया गया।
 
 ## यह कैसे काम करता है
 

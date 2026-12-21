@@ -41,7 +41,7 @@
   <img src="../assets/demo-python-hello.png" alt="Android 上の python-hello" width="260">
 </p>
 
-実在の Python プロジェクト [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers)（81 ファイル、対話型メニュー）を APK に変換し、Android 14 エミュレーターで検証しました。
+実在の Python プロジェクト [f-ck_data_brokers](https://databrokers.dev/)（[GitHub](https://github.com/gary23w/f-ck_data_brokers)）（81 ファイル、対話型メニュー）を APK に変換し、Android 14 エミュレーターで検証しました。
 
 ## 仕組み
 

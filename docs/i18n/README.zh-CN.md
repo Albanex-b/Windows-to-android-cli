@@ -41,7 +41,7 @@
   <img src="../assets/demo-python-hello.png" alt="Android 上的 python-hello" width="260">
 </p>
 
-真实的 Python 项目 [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers)（81 个文件，交互式菜单）被转换为 APK，并在 Android 14 模拟器上通过验证。
+真实的 Python 项目 [f-ck_data_brokers](https://databrokers.dev/)（[GitHub](https://github.com/gary23w/f-ck_data_brokers)）（81 个文件，交互式菜单）被转换为 APK，并在 Android 14 模拟器上通过验证。
 
 ## 工作原理
 

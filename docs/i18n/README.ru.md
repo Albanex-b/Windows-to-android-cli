@@ -41,7 +41,7 @@
   <img src="../assets/demo-python-hello.png" alt="python-hello на Android" width="260">
 </p>
 
-Реальный Python-проект [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (81 файл, интерактивное меню) собран в APK и проверен на эмуляторе Android 14.
+Реальный Python-проект [f-ck_data_brokers](https://databrokers.dev/) ([GitHub](https://github.com/gary23w/f-ck_data_brokers)) (81 файл, интерактивное меню) собран в APK и проверен на эмуляторе Android 14.
 
 ## Как это работает
 

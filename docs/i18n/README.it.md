@@ -41,7 +41,7 @@ Molti strumenti utili esistono solo come programmi da console Windows. `w2a` li 
   <img src="../assets/demo-python-hello.png" alt="python-hello su Android" width="260">
 </p>
 
-Il vero progetto Python [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (81 file, menu interattivo), convertito in APK e verificato su un emulatore Android 14.
+Il vero progetto Python [f-ck_data_brokers](https://databrokers.dev/) ([GitHub](https://github.com/gary23w/f-ck_data_brokers)) (81 file, menu interattivo), convertito in APK e verificato su un emulatore Android 14.
 
 ## Come funziona
 
